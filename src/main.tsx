@@ -19,7 +19,7 @@ function App() {
   const [at, setAt] = useState(0), [catalog, setCatalog] = useState<Catalog | null>(null), [error, setError] = useState<ApiError | null>(null)
   const load = async () => {
     scanned()
-    try { if (code) await enter(code); code = '' } catch (e) { if (!(e instanceof ApiError) || e.status !== 503) return setError(e as ApiError) }   // 503: not joined to Rackwell yet, the examples are shown
+    try { if (code) await enter(code); code = '' } catch (e) { if (!(e instanceof ApiError) || e.status !== 503) return setError(e as ApiError) }   // 503: not joined to HouijiStore yet, the examples are shown
     try { setCatalog(await getCatalog()); setError(null) } catch (e) { setError(e as ApiError) }
   }
   useEffect(() => {

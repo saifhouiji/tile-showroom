@@ -1,4 +1,4 @@
-// The server. Customers read the catalogue after scanning a sign, and leave a project. Rackwell, and nobody else, fills the
+// The server. Customers read the catalogue after scanning a sign, and leave a project. HouijiStore, and nobody else, fills the
 // catalogue and reads the projects, with a key. There is no administration page here. docs/rackwell.md describes the exchange.
 import { ALPHABET, checkProject, CODE } from '../src/project.ts'
 import { checkAccess, checkShop, checkTile, SIGN, type Access, type TileData } from '../src/tiles.ts'
@@ -63,9 +63,9 @@ async function saveProject(req: Request, env: Env, key: string, code: string | n
   return json({ code: fresh, secret }, 201)
 }
 
-// ---- Rackwell
+// ---- HouijiStore
 
-/** Replaces the whole catalogue. The same content sent twice writes nothing, so Rackwell can send it whenever in doubt. */
+/** Replaces the whole catalogue. The same content sent twice writes nothing, so HouijiStore can send it whenever in doubt. */
 async function putCatalogue(req: Request, env: Env) {
   const raw = await body(req, MAX_CATALOGUE); if (!raw) return fail(413, 'Le catalogue est trop lourd.')
   const sent = parse(raw), shop = checkShop(sent?.shop), access = checkAccess(sent?.access)
@@ -119,7 +119,7 @@ async function rackwell(req: Request, env: Env, path: string): Promise<Response>
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname.slice(5), m = req.method, key = env.RACKWELL_KEY ?? '', ready = key.length >= 32
   if (path.startsWith('rackwell/')) {
-    if (!ready) return fail(503, 'La clé de Rackwell n’est pas réglée : ajoutez RACKWELL_KEY dans les réglages Cloudflare.')
+    if (!ready) return fail(503, 'La clé de HouijiStore n’est pas réglée : ajoutez RACKWELL_KEY dans les réglages Cloudflare.')
     const given = req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1] ?? ''
     // Signing both makes the comparison take the same time whatever was sent.
     return same(await sign(key, `key ${given}`), await sign(key, `key ${key}`)) ? rackwell(req, env, path.slice(9)) : fail(401, 'Clé refusée.')
@@ -131,7 +131,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   const stored = ready ? await env.DB.prepare("SELECT value FROM state WHERE key = 'access'").first<string>('value') : null
-  // Before Rackwell sent anything, the page shows its invented tiles to whoever opens it.
+  // Before HouijiStore sent anything, the page shows its invented tiles to whoever opens it.
   if (!stored) return m === 'GET' && path === 'catalogue' ? json({ tiles: [], shop: { name: '', whatsapp: '', logo: '' }, connected: false }) : fail(503, 'Le showroom n’est pas encore relié au magasin.')
   const access = JSON.parse(stored) as Access
   if (m !== 'GET' && req.headers.get('origin') !== url.origin) return fail(403, 'Demande refusée.')

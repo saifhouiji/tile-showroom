@@ -1,4 +1,4 @@
-// What a tile is, shared by the page and the server. Rackwell sends them; docs/rackwell.md describes the exchange.
+// What a tile is, shared by the page and the server. HouijiStore sends them; docs/rackwell.md describes the exchange.
 import type { Finish, Motif } from './viewer.ts'
 
 export type Role = 'f' | 'd' | 'l'

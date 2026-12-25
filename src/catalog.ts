@@ -3,7 +3,7 @@ import examples from './examples.json'
 import type { Project } from './project.ts'
 import type { Shop, Tile, TileData } from './tiles.ts'
 
-/** `connected`: the tiles are the shop's own, sent by Rackwell. Otherwise they are invented examples and nothing can be handed to a seller. */
+/** `connected`: the tiles are the shop's own, sent by HouijiStore. Otherwise they are invented examples and nothing can be handed to a seller. */
 export interface Catalog { tiles: Tile[]; shop: Shop; connected: boolean }
 
 export class ApiError extends Error {

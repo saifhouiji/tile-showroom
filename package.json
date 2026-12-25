@@ -22,10 +22,10 @@
   "cloudflare": {
     "bindings": {
       "RACKWELL_KEY": {
-        "description": "La clé affichée dans Rackwell, menu Showroom, Relier le showroom. Copiez-la ici en entier."
+        "description": "La clé affichée dans HouijiStore, menu Showroom, Relier le showroom. Copiez-la ici en entier."
       },
       "DB": {
-        "description": "Le catalogue envoyé par Rackwell et les projets des clients."
+        "description": "Le catalogue envoyé par HouijiStore et les projets des clients."
       }
     }
   },

@@ -189,7 +189,7 @@ function Send({ connected, design, tiles, room: shape, names, whatsapp, parts, v
     const b = await viewer?.picture(); if (!b) return say('L’image n’a pas pu être faite.')
     const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${design.room}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000)
   }
-  /** Leaves the choice with the shop, and shows the code that the seller scans in Rackwell. */
+  /** Leaves the choice with the shop, and shows the code that the seller scans in HouijiStore. */
   const hand = async () => {
     setSaving(true); setDone('')
     try {

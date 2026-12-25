@@ -95,7 +95,7 @@ export const defaultChoice = (t: Tile): Choice => ({ ref: t.ref, laying: 'droite
 
 /** The usual allowance for cuts. */
 export const wasteOf = (laying: Laying) => laying === 'diagonale' ? 0.15 : 0.1
-/** Pieces and area to order: the bare area, plus the allowance for cuts. Rackwell counts in the same way (shared/showroom.ts there). */
+/** Pieces and area to order: the bare area, plus the allowance for cuts. HouijiStore counts in the same way (shared/showroom.ts there). */
 export function quantity(area: number, t: Pick<Tile, 'w' | 'h' | 'price'>, laying: Laying) {
   const waste = wasteOf(laying)
   const pieces = Math.ceil(area * (1 + waste) / (t.w * t.h / 10000) - 1e-9)
