@@ -159,6 +159,6 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url)
     if (!url.pathname.startsWith('/api/')) return fail(404, 'Adresse inconnue.')
-    try { return await api(req, env, url) } catch (e) { console.error(e); return fail(500, 'Le serveur a rencontré un problème. Réessayez.') }
+    try { return await api(req, env, url) } catch (e) { console.error(e); return /no such table/.test(String(e)) ? fail(503, 'La base du site n’est pas prête : lancez « npm run deploy ».') : fail(500, 'Le serveur a rencontré un problème. Réessayez.') }
   },
 } satisfies ExportedHandler<Env>
