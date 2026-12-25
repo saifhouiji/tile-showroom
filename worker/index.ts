@@ -146,8 +146,9 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
   if (!await visit(req, key, access)) return fail(403, access.open ? 'Scannez le code affiché dans le magasin pour entrer.' : 'Le showroom est fermé pour le moment.')
   if (m === 'GET' && path === 'catalogue') {
     const [tiles, shop] = await env.DB.batch<Record<string, unknown>>([env.DB.prepare('SELECT a.id, a.data, a.image FROM articles a JOIN images i ON i.hash = a.image ORDER BY a.place'), env.DB.prepare("SELECT value FROM state WHERE key = 'shop'")])
-    return json({ tiles: tiles!.results.map(r => ({ ...JSON.parse(String(r.data)), id: r.id, image: `api/image/${r.image}` })), shop: JSON.parse(String(shop!.results[0]!.value)), connected: true })
+    return json({ tiles: tiles!.results.map(r => ({ ...JSON.parse(String(r.data)), id: r.id, image: `api/image/${r.image}` })), shop: JSON.parse(String(shop!.results[0]!.value)), connected: true, projects: access.projects })
   }
+  if (path.startsWith('projects') && !access.projects) return fail(403, 'Le magasin ne prend pas de projet pour le moment. Montrez votre écran au vendeur.')
   if (m === 'POST' && path === 'projects') return saveProject(req, env, key, null)
   const mine = path.match(/^projects\/(\w{1,20})$/)
   if (m === 'PUT' && mine) return saveProject(req, env, key, mine[1]!)

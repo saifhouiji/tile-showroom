@@ -65,6 +65,6 @@ test('a project keeps its known fields only, and a strange one is refused', () =
 })
 
 test('the rules of entry are checked', () => {
-  assert.deepEqual(checkAccess({ open: true, hours: 24, signs: ['ABCD2345'] }), { open: true, hours: 24, signs: ['ABCD2345'] })
+  assert.deepEqual(checkAccess({ open: true, hours: 24, signs: ['ABCD2345'] }), { open: true, hours: 24, signs: ['ABCD2345'], projects: false }, 'projects are off when missing')
   for (const bad of [null, { open: 1, hours: 24, signs: [] }, { open: true, hours: 0, signs: [] }, { open: true, hours: 24, signs: ['court'] }]) assert.equal(typeof checkAccess(bad), 'string')
 })
