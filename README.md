@@ -2,15 +2,15 @@
 
 A web page for the tile showroom. The customer scans a QR code on a sign, picks a room, and sees the shop's faience and floor tiles laid in it, in 360°, without an account. The owner adds a tile from one phone photo. The interface is in French.
 
-It is separate from [Rackwell](../docs/README.md): its own folder, packages and database. Rackwell runs on the shop's PC and holds prices, debts and customers, so the public must not reach it. This site holds only what customers may see. A later link would send names, stock and prices one way, from Rackwell to here.
+It is separate from [Rackwell](https://github.com/saifdinne/saifdinne/blob/main/docs/README.md), the shop's stock and sales app: its own repository, packages and database. Rackwell runs on the shop's PC and holds prices, debts and customers, so the public must not reach it. This site holds only what customers may see. A later link would send names, stock and prices one way, from Rackwell to here.
 
 ## Put it online
 
 It runs on Cloudflare's free plan (Workers with a D1 database). The free limits, checked on 2026-12-24, are 100,000 server requests a day and 500 MB per database. Rooms and pages do not count as requests; the catalogue and tile photos do.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/saifdinne/saifdinne/tree/main/showroom)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/saifhouiji/tile-showroom)
 
-The button makes a copy of this folder in your GitHub, creates the database and asks for `ADMIN_PASSWORD`, the owner's password (10 characters or more). It works once this folder is on `main`. It has not been tried yet.
+The button makes a copy of this repository in your GitHub, which the site is built from, creates the database and asks for `ADMIN_PASSWORD`, the owner's password (10 characters or more). This repository must be public for the button to work. It has not been tried yet.
 
 From a PC instead: `npm install`, `npx wrangler login`, `npx wrangler secret put ADMIN_PASSWORD`, `npm run build`, `npm run deploy`.
 
