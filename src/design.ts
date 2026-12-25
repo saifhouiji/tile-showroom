@@ -66,7 +66,7 @@ export const LAYINGS: { id: Laying; name: string }[] = [{ id: 'droite', name: 'D
 const choiceOut = (c: Choice) => [encodeURIComponent(c.ref).replaceAll('~', '%7E'), LAYINGS.findIndex(l => l.id === c.laying), c.joint, ...(c.split ? [splitOut(c.split)] : [])].join('~')
 function choiceIn(s: string | undefined): Choice | null {
   if (!s) return null
-  const [ref, lay, joint, layout, rows] = s.split('~'), split = splitIn(layout, rows)
+  const [ref, lay, joint, layout, rows, singles] = s.split('~'), split = splitIn(layout, rows, singles)
   let name: string
   try { name = decodeURIComponent(ref!) } catch { return null }
   return name ? { ref: name, laying: LAYINGS[Number(lay)]?.id ?? 'droite', joint: JOINTS[Number(joint)] ? Number(joint) : 0, ...(split ? { split } : {}) } : null
@@ -104,5 +104,11 @@ export function quantity(area: number, t: Pick<Tile, 'w' | 'h' | 'price'>, layin
 }
 
 export const size = (t: Pick<Tile, 'w' | 'h'>) => `${String(t.w).replace('.', ',')} × ${String(t.h).replace('.', ',')} cm`
+const flat = (s: string) => s.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase().replace(/(\d)\s*[x×*]\s*(?=\d)/g, '$1x').replaceAll(',', '.')
+/** Tiles whose name, reference or size holds every word, without regard to accents. */
+export function findTiles(list: Tile[], text: string): Tile[] {
+  const words = flat(text).split(/\s+/).filter(Boolean); if (!words.length) return list
+  return list.filter(t => { const all = flat(`${t.name} ${t.ref} ${t.w}x${t.h}`); return words.every(w => all.includes(w)) })
+}
 export const money = (v: number) => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`
 export const metres = (v: number) => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m²`

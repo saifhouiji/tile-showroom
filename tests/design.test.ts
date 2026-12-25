@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import examples from '../src/examples.json' with { type: 'json' }
-import { fromHash, quantity, partsOf, roomName, SECTIONS, toHash, type Design } from '../src/design.ts'
+import { findTiles, fromHash, quantity, partsOf, roomName, SECTIONS, toHash, type Design } from '../src/design.ts'
 import { checkProject, PICTURE_MAX } from '../src/project.ts'
-import { checkAccess, checkShop, checkTile } from '../src/tiles.ts'
+import { checkAccess, checkShop, checkTile, type Tile } from '../src/tiles.ts'
 
 test('a design survives the trip through a link', () => {
   const d: Design = { room: 'jardin-simple', sol: { ref: 'MB 60/60-é', laying: 'diagonale', joint: 2 }, mur: null, mur2: { ref: 'A&h=2~1', laying: 'decalee', joint: 0 }, height: 2, paint: 3, meubles: { bas: 3, haut: 5, plan: 2 } }
@@ -67,4 +67,10 @@ test('a project keeps its known fields only, and a strange one is refused', () =
 test('the rules of entry are checked', () => {
   assert.deepEqual(checkAccess({ open: true, hours: 24, signs: ['ABCD2345'] }), { open: true, hours: 24, signs: ['ABCD2345'], projects: false }, 'projects are off when missing')
   for (const bad of [null, { open: 1, hours: 24, signs: [] }, { open: true, hours: 0, signs: [] }, { open: true, hours: 24, signs: ['court'] }]) assert.equal(typeof checkAccess(bad), 'string')
+})
+
+test('a tile is found by its name, its reference or its size', () => {
+  const t = (ref: string, name: string, w: number, h: number) => ({ ref, name, w, h }) as Tile, list = [t('MB-1', 'Marbre foncé', 60, 60), t('B 20', 'Bleu nuit', 20.5, 20)]
+  const found = (q: string) => findTiles(list, q).map(x => x.ref)
+  assert.deepEqual(found(''), ['MB-1', 'B 20']); assert.deepEqual(found('FONCE marbre'), ['MB-1']); assert.deepEqual(found('60 × 60'), ['MB-1']); assert.deepEqual(found('20,5x20'), ['B 20']); assert.deepEqual(found('mb-1'), ['MB-1']); assert.deepEqual(found('zzz'), [])
 })

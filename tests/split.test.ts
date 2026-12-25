@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DARK, frameOf, paint, piecesOf, ready, repeat, rowsOf, shares, splitIn, splitOut, type Pieces, type Split } from '../src/split.ts'
+import { DARK, frameOf, MAX_SINGLES, paint, pattern, piecesOf, ready, repeat, rowsOf, shares, single, splitIn, splitOut, type Pieces, type Split } from '../src/split.ts'
 import { checkTile, type Tile } from '../src/tiles.ts'
 
 const tile = (id: string, w: number, h: number, more: Partial<Tile> = {}): Tile => ({ id, ref: id, name: id, image: '', w, h, use: 'mur', finish: 'brillant', motif: 'varie', price: null, ...more })
@@ -48,12 +48,37 @@ test('a tile, a row and a listel can be changed on the mesh', () => {
 })
 
 test('a layout survives the trip through a link, and a damaged one is ignored', () => {
-  for (const rows of [null, ['f', 'f', 'l', 'ccdc', 'd', 'c', 'c', 'c'], Array<string>(30).fill('c')]) { const x = { ...s(5, 2, 3), rows }, [a, b] = splitOut(x).split('~'); assert.deepEqual(splitIn(a, b), x) }
-  assert.equal(splitIn('931', undefined), undefined); assert.equal(splitIn('111', '3x.<b>')?.rows, null); assert.equal(splitIn('111', '99c')?.rows?.length, 64); assert.equal(splitIn('111', 'ccccc')?.rows, null)
+  for (const rows of [null, ['f', 'f', 'l', 'ccdc', 'd', 'c', 'c', 'c'], Array<string>(30).fill('c')]) { const x = { ...s(5, 2, 3), rows }, [a, b, c] = splitOut(x).split('~'); assert.deepEqual(splitIn(a, b, c), x) }
+  assert.equal(splitIn('931', undefined, undefined), undefined); assert.equal(splitIn('111', '3x.<b>', undefined)?.rows, null); assert.equal(splitIn('111', '99c', undefined)?.rows?.length, 64); assert.equal(splitIn('111', 'ccccc', undefined)?.rows, null)
 })
 
 test('a piece says what it is and which model it belongs to', () => {
   const l = { ref: 'L', name: 'L', w: 40, h: 8, use: 'mur', finish: 'mat', motif: 'identique', price: null, of: 'abc', role: 'l' }
   assert.deepEqual(checkTile(l), l); assert.equal(typeof checkTile({ ...l, w: 8, h: 40 }), 'string')
   const { of: _, role: __, ...alone } = l; assert.deepEqual(checkTile({ ...l, of: '<b>' }), alone); assert.deepEqual(checkTile({ ...l, role: 'x' }), alone)
+})
+
+test('one tile changes alone, and can be put back', () => {
+  const rows = ready(all, s(0, 0, 0), 0, 2.5, J), at = { wall: 2, row: 3, cell: -4 }
+  const a = single(s(0, 0, 0), rows, { ...at, kind: 'd' }); assert.deepEqual([a.rows, a.singles], [null, [{ ...at, kind: 'd' }]], 'the pattern is left alone')
+  assert.deepEqual(single(a, rows, { ...at, kind: 'f' }).singles, [{ ...at, kind: 'f' }]); assert.deepEqual(single(a, rows, { ...at, kind: 'c' }).singles, [])
+  let many = s(0, 0, 0); for (let i = 0; i < MAX_SINGLES + 5; i++) many = single(many, rows, { wall: 0, row: 0, cell: i, kind: 'd' })
+  assert.equal(many.singles!.length, MAX_SINGLES)
+  const [x, y, z] = splitOut(a).split('~'); assert.deepEqual(splitIn(x, y, z), a); assert.equal(splitIn('000', '', '1.2.3l_x_1.2.9999d')?.singles, undefined)
+})
+
+test('a single tile keeps its place when a listel goes under it, and gives way to a whole row', () => {
+  const x: Split = { ...s(0, 0, 0), singles: [{ wall: 0, row: 2, cell: 5, kind: 'd' }] }, rows = ['c', 'c', 'c', 'c']
+  const up = pattern(x, rows, 0, null, 'l', 1); assert.equal(up.singles![0]!.row, 3); assert.equal(pattern(up, up.rows!, 1, null, 'c', 1).singles![0]!.row, 2)
+  assert.deepEqual(pattern(x, rows, 2, null, 'f', 1).singles, []); assert.equal(pattern(x, rows, 2, 4, 'f', 4).singles!.length, 1); assert.equal(pattern(x, rows, 2, 1, 'f', 4).singles!.length, 0)
+})
+
+test('a single tile is counted once, not along the wall', () => {
+  const plain = shares(all, s(0, 0, 0), 0, 2.52, J, 3, 6), one = shares(all, { ...s(0, 0, 0), singles: [{ wall: 0, row: 1, cell: 2, kind: 'd' }] }, 0, 2.52, J, 3, 6)
+  assert.equal(plain.d, 0); assert.ok(Math.abs(one.d - .402 * .252 / (6 * 2.52)) < 1e-6); assert.ok(Math.abs(one.c + one.d - 1) < 1e-9)
+})
+
+test('a crafted link cannot keep the browser busy', () => {
+  const start = performance.now(); assert.equal(splitIn('111', `${'c'.repeat(60)}!`, undefined)?.rows, null); assert.equal(splitIn('111', 'cc'.repeat(400) + '!', undefined)?.rows, null)
+  assert.ok(performance.now() - start < 100)
 })
