@@ -21,11 +21,11 @@
   },
   "cloudflare": {
     "bindings": {
-      "ADMIN_PASSWORD": {
-        "description": "Le mot de passe du gérant, pour ajouter des carreaux. Au moins 10 caractères, à garder pour vous."
+      "RACKWELL_KEY": {
+        "description": "La clé affichée dans Rackwell, menu Showroom, Relier le showroom. Copiez-la ici en entier."
       },
       "DB": {
-        "description": "Le catalogue et les photos des carreaux."
+        "description": "Le catalogue envoyé par Rackwell et les projets des clients."
       }
     }
   },

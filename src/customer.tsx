@@ -1,8 +1,10 @@
 // What the customer sees after scanning the sign.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { Catalog } from './catalog.ts'
+import { saveProject, signCode, type Catalog } from './catalog.ts'
 import { Composer, splitOf, touch, type Wall } from './compose.tsx'
-import { colours, defaultChoice, fromHash, FRONTS, JOINTS, jointMm, LAYINGS, metres, modelOf, money, PAINTS, partsOf, quantity, roomName, SECTIONS, sectionOf, size, span, toHash, WORKTOPS, type Choice, type Design } from './design.ts'
+import { colours, defaultChoice, fromHash, FRONTS, JOINTS, jointMm, LAYINGS, metres, modelOf, money, PAINTS, partsOf, quantity, roomName, SECTIONS, sectionOf, size, span, toHash, wasteOf, WORKTOPS, type Choice, type Design } from './design.ts'
+import { PICTURE_MAX, type ProjectSurface } from './project.ts'
+import { Qr } from './qr.tsx'
 import { FIRST, frameOf, KINDS, periodOf, piecesOf, rowsOf, shares, type Kind } from './split.ts'
 import type { Tile } from './tiles.ts'
 import { Icon, Pills, Sheet } from './ui.tsx'
@@ -106,7 +108,7 @@ export function Customer({ catalog }: { catalog: Catalog }) {
   const go = (id: string) => {
     const { sol, mur, mur2, height, paint, meubles } = design, own = { sol, mur, mur2 }, same = sectionOf(id) === section
     if (!same) chosen.current = false
-    const next = same && chosen.current ? { room: id, ...own, height, paint, meubles } : kept.current.get(id) ?? { room: id, ...start(tiles, id), ...(catalog.examples || !(sol || mur || mur2) ? {} : own) }
+    const next = same && chosen.current ? { room: id, ...own, height, paint, meubles } : kept.current.get(id) ?? { room: id, ...start(tiles, id), ...(!catalog.connected || !(sol || mur || mur2) ? {} : own) }
     setPart(p => p && partsOf(id).includes(p) ? p : null); setDesign(next); if (!next[zone]) setZone((['mur2', 'mur', 'sol'] as Zone[]).find(z => next[z]) ?? zone)
   }
 
@@ -119,7 +121,7 @@ export function Customer({ catalog }: { catalog: Catalog }) {
         {section.models.length > 1 && <nav class="rooms models" aria-label="Modèles" ref={models}>{section.models.map(m => <button key={m.id} aria-pressed={m.id === design.room} onClick={() => { if (m.id !== design.room) go(m.id) }}>
           <img src={`rooms/${m.id}-mini.webp`} alt="" width="72" height="48" /><span>{m.name}</span></button>)}</nav>}
         <div class="brand">{shop.logo ? <img src={shop.logo} alt={shop.name || 'Logo du magasin'} /> : shop.name && <b>{shop.name}</b>}
-          {catalog.examples && <p class="tag">Carreaux d’exemple</p>}</div>
+          {!catalog.connected && <p class="tag">Carreaux d’exemple</p>}</div>
       </div>}
       {busy && <p class="note" role="status">Chargement de la pièce…</p>}
       {broken && <p class="note bad" role="alert">{broken} <button onClick={load}>Réessayer</button></p>}
@@ -130,10 +132,10 @@ export function Customer({ catalog }: { catalog: Catalog }) {
         {parts.length > 0 && <button aria-pressed={!!part} onClick={() => setPart(part ?? parts[0]!)}>Meubles</button>}</div>
       <div class="bar">
         <p class="current" aria-live="polite">{part && fittings ? <><b>{(part === 'plan' ? WORKTOPS : FRONTS)[fittings[part]]!.name}</b> <span>{partNames(design.room)[part]}</span></>
-          : current ? <><b>{current.name}</b> <span>{pieces ? `${pieces.length} pièces : ${pieces.map(k => k.name.toLowerCase()).join(', ')}` : <>{current.ref} · {size(current)}{current.price !== null && ` · ${money(current.price)}/m²`}</>}</span></> : <><b>Sans carreaux</b> <span>{zone === 'sol' ? 'sol nu' : 'mur peint'}</span></>}</p>
+          : current ? <><b>{current.name}</b> <span>{pieces ? `${pieces.length} pièces : ${pieces.map(k => k.name.toLowerCase()).join(', ')}` : <>{current.ref} · {size(current)}{current.price !== null && ` · ${money(current.price)}/m²`}{current.available !== undefined && (current.available ? ' · en stock' : ' · stock à vérifier')}</>}</span></> : <><b>Sans carreaux</b> <span>{zone === 'sol' ? 'sol nu' : 'mur peint'}</span></>}</p>
         {wall && !composing && <button class="round" aria-label="Composer le mur" onClick={() => setComposing(true)}><Icon name="grid" /></button>}
         <button class="round" aria-label="Pose, joints et couleur" onClick={() => setSheet('tune')}><Icon name="tune" /></button>
-        <button class="primary" onClick={() => setSheet('send')}><Icon name="send" />Envoyer</button>
+        <button class="primary" onClick={() => setSheet('send')}><Icon name="send" />Terminer</button>
       </div></>}
       {part && fittings ? <div class="fittings">
         <div class="tabs" role="group" aria-label="Élément">{parts.map(p => <button key={p} aria-pressed={p === part} onClick={() => setPart(p)}>{partNames(design.room)[p]}</button>)}</div>
@@ -153,7 +155,7 @@ export function Customer({ catalog }: { catalog: Catalog }) {
       {zone === 'mur' && room && <Pills label="Hauteur des carreaux" value={design.height} options={room.heights.map((h, id) => ({ id, name: id === 2 ? 'Tout le mur' : `${h.toFixed(2).replace('.', ',')} m` }))} onChange={height => { chosen.current = true; setDesign(d => ({ ...d, height })) }} />}
       <Pills label="Peinture" value={design.paint} options={PAINTS.map((p, id) => ({ id, ...p }))} onChange={paint => { chosen.current = true; setDesign(d => ({ ...d, paint })) }} />
     </Sheet>}
-    {sheet === 'send' && <Send design={design} tiles={tiles} room={room} names={names} whatsapp={shop.whatsapp} parts={parts} viewer={viewer.current} onClose={() => setSheet('')} />}
+    {sheet === 'send' && <Send connected={catalog.connected} design={design} tiles={tiles} room={room} names={names} whatsapp={shop.whatsapp} parts={parts} viewer={viewer.current} onClose={() => setSheet('')} />}
   </main>
 }
 
@@ -163,14 +165,22 @@ export const Thumb = ({ tile: t }: { tile: Tile }) => t.motif === 'rosace'
 
 const area = (s: string) => { const v = Number(s.replace(',', '.')); return v > 0 && v < 10000 ? v : 0 }
 
-function Send({ design, tiles, room: shape, names, whatsapp, parts, viewer, onClose }: { design: Design; parts: Part[]; tiles: Tile[]; room: Room | null; names: Record<Zone, string>; whatsapp: string; viewer: Viewer | null; onClose: () => void }) {
-  const [m2, setM2] = useState<Record<Zone, string>>({ sol: '', mur: '', mur2: '' }), [done, setDone] = useState('')
+/** The view as a small picture for the seller, or empty when it cannot be made. */
+async function small(viewer: Viewer | null): Promise<string> {
+  const b = await viewer?.picture(); if (!b) return ''
+  const im = await createImageBitmap(b), k = Math.min(1, 720 / Math.max(im.width, im.height)), c = document.createElement('canvas')
+  c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height); im.close()
+  const url = c.toDataURL('image/jpeg', .72); return url.length <= PICTURE_MAX ? url : ''
+}
+
+function Send({ connected, design, tiles, room: shape, names, whatsapp, parts, viewer, onClose }: { connected: boolean; design: Design; parts: Part[]; tiles: Tile[]; room: Room | null; names: Record<Zone, string>; whatsapp: string; viewer: Viewer | null; onClose: () => void }) {
+  const [m2, setM2] = useState<Record<Zone, string>>({ sol: '', mur: '', mur2: '' }), [done, setDone] = useState(''), [code, setCode] = useState(''), [saving, setSaving] = useState(false)
   const lines = (['mur', 'mur2', 'sol'] as Zone[]).flatMap(z => { const c = design[z], t = c && tiles.find(x => x.ref === c.ref); if (!t) return []
     const wall = wallOf(tiles, shape, z, c, design.height), m = area(m2[z]), lay = c!.laying === 'diagonale' && wall ? 'droite' : c!.laying
-    if (!wall) return [{ z, first: true, name: t.name, t, q: m ? quantity(m, t, lay) : null }]
+    if (!wall) return [{ z, first: true, name: t.name, t, share: 1, waste: wasteOf(lay), q: m ? quantity(m, t, lay) : null }]
     const part = shares(wall.pieces, splitOf(c!), wall.from, wall.to, jointMm(wall.pieces.c) / 1000, wallWidth(shape!, z))
-    return KINDS.filter(k => wall.pieces[k.id] && part[k.id] > .001).map((k, i) => { const x = wall.pieces[k.id]!; return { z, first: !i, name: x.name.toLowerCase().includes(k.name.toLowerCase()) ? x.name : `${x.name} (${k.name.toLowerCase()})`, t: x, q: m ? quantity(m * part[k.id], x, lay) : null } }) })
-  const room = roomName(design.room), link = location.href.split('#')[0] + toHash(design)
+    return KINDS.filter(k => wall.pieces[k.id] && part[k.id] > .001).map((k, i) => { const x = wall.pieces[k.id]!; return { z, first: !i, name: x.name.toLowerCase().includes(k.name.toLowerCase()) ? x.name : `${x.name} (${k.name.toLowerCase()})`, t: x, share: part[k.id], waste: wasteOf(lay), q: m ? quantity(m * part[k.id], x, lay) : null } }) })
+  const room = roomName(design.room), link = location.href.split('#')[0] + toHash(design) + (connected && signCode() ? `&q=${signCode()}` : '')
   const f = design.meubles ?? modelOf(design.room).meubles, fitted = f ? parts.map(p => `${partNames(design.room)[p]} : ${(p === 'plan' ? WORKTOPS : FRONTS)[f[p]]!.name}`) : []
   const text = [`Mon choix pour : ${room}`, ...lines.map(({ z, t, name, q }) => `• ${names[z]} : ${name}, réf. ${t.ref}, ${size(t)}${q ? `, ${q.pieces} pièces (${metres(q.m2)})` : ''}`), ...fitted.map(s => `• ${s}`), link].join('\n')
   const total = lines.reduce((s, l) => s + (l.q?.price ?? 0), 0)
@@ -179,15 +189,30 @@ function Send({ design, tiles, room: shape, names, whatsapp, parts, viewer, onCl
     const b = await viewer?.picture(); if (!b) return say('L’image n’a pas pu être faite.')
     const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${design.room}.jpg`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000)
   }
+  /** Leaves the choice with the shop, and shows the code that the seller scans in Rackwell. */
+  const hand = async () => {
+    setSaving(true); setDone('')
+    try {
+      const surfaces = (['mur', 'mur2', 'sol'] as Zone[]).flatMap((z): ProjectSurface[] => { const own = lines.filter(l => l.z === z); return own.length ? [{ name: names[z], m2: area(m2[z]) || null, lines: own.map(l => ({ article: l.t.id, share: l.share, waste: l.waste })) }] : [] })
+      setCode(await saveProject({ rooms: [{ name: room, design: toHash(design).slice(1), fittings: fitted, picture: await small(viewer).catch(() => ''), surfaces }] }))
+    } catch (e) { setDone((e as Error).message) }
+    setSaving(false)
+  }
+  if (code) return <Sheet title="Montrez ce code au vendeur" onClose={onClose}>
+    <div class="project"><Qr value={code} label={`Code du projet ${code}`} /><b>{code}</b></div>
+    <p class="lead">Le vendeur le scanne et retrouve vos carreaux et vos quantités. Si vous changez votre choix, revenez ici : le code restera le même.</p>
+    <button onClick={() => setCode('')}>Modifier</button>
+  </Sheet>
   return <Sheet title="Votre choix" onClose={onClose}>
-    <p class="lead">Notez la surface pour avoir une quantité, puis envoyez votre choix au vendeur.</p>
+    <p class="lead">{connected ? 'Notez la surface si vous la connaissez, puis montrez votre choix au vendeur.' : 'Notez la surface pour avoir une quantité, puis envoyez votre choix.'}</p>
     <ul class="lines">{lines.map(({ z, t, first, name, q }) => <li key={z + t.id}><Thumb tile={t} /><div><b>{names[z]} : {name}</b><small>Réf. {t.ref} · {size(t)}</small>
       {q && <small class="strong">{q.pieces} pièces, soit {metres(q.m2)}{q.price !== null && `, ${money(q.price)}`}</small>}</div>
       {first && <label>m²<input inputMode="decimal" value={m2[z]} onInput={e => { const v = e.currentTarget.value; setM2(o => ({ ...o, [z]: v })) }} aria-label={`Surface en m², ${names[z]}`} /></label>}</li>)}
       {!lines.length && <li>Aucun carreau choisi pour cette pièce.</li>}</ul>
     {lines.some(l => l.q) && <p class="lead">Quantités avec 10 % de plus pour les coupes (15 % en diagonale){total > 0 && <>, total estimé <b>{money(total)}</b></>}. À confirmer par le vendeur.</p>}
+    {connected && lines.length > 0 && <button class="primary big" disabled={saving} onClick={hand}>{saving ? 'Un instant…' : 'Montrer au vendeur'}</button>}
     <div class="actions">
-      <a class="primary" target="_blank" rel="noopener" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(text)}`}><Icon name="send" />WhatsApp</a>
+      <a class={connected ? 'button' : 'primary'} target="_blank" rel="noopener" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(text)}`}><Icon name="send" />WhatsApp</a>
       <button onClick={picture}><Icon name="camera" />Garder l’image</button>
       <button onClick={() => navigator.clipboard.writeText(text).then(() => say('Copié.'), () => say('La copie est bloquée par le navigateur.'))}>Copier</button>
     </div>

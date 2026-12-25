@@ -62,7 +62,8 @@ export const PAINTS = [
 ]
 export const LAYINGS: { id: Laying; name: string }[] = [{ id: 'droite', name: 'Droite' }, { id: 'decalee', name: 'Décalée' }, { id: 'diagonale', name: 'Diagonale' }]
 
-const choiceOut = (c: Choice) => [encodeURIComponent(c.ref), LAYINGS.findIndex(l => l.id === c.laying), c.joint, ...(c.split ? [splitOut(c.split)] : [])].join('~')
+// "~" separates the parts of a choice, and encodeURIComponent leaves it as it is.
+const choiceOut = (c: Choice) => [encodeURIComponent(c.ref).replaceAll('~', '%7E'), LAYINGS.findIndex(l => l.id === c.laying), c.joint, ...(c.split ? [splitOut(c.split)] : [])].join('~')
 function choiceIn(s: string | undefined): Choice | null {
   if (!s) return null
   const [ref, lay, joint, layout, rows] = s.split('~'), split = splitIn(layout, rows)
@@ -92,9 +93,11 @@ export function fromHash(hash: string): Partial<Design> & { tile?: string } {
 export const jointMm = (t: Pick<Tile, 'w' | 'h'>) => Math.max(t.w, t.h) >= 45 ? 2 : 3
 export const defaultChoice = (t: Tile): Choice => ({ ref: t.ref, laying: 'droite', joint: 0 })
 
-/** Pieces and area to order: the bare area, plus the usual allowance for cuts. */
+/** The usual allowance for cuts. */
+export const wasteOf = (laying: Laying) => laying === 'diagonale' ? 0.15 : 0.1
+/** Pieces and area to order: the bare area, plus the allowance for cuts. Rackwell counts in the same way (shared/showroom.ts there). */
 export function quantity(area: number, t: Pick<Tile, 'w' | 'h' | 'price'>, laying: Laying) {
-  const waste = laying === 'diagonale' ? 0.15 : 0.1
+  const waste = wasteOf(laying)
   const pieces = Math.ceil(area * (1 + waste) / (t.w * t.h / 10000) - 1e-9)
   const m2 = pieces * t.w * t.h / 10000
   return { pieces, m2, waste, price: t.price === null ? null : m2 * t.price }
