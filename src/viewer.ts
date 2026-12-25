@@ -24,24 +24,39 @@ export interface Covering {
   laying: Laying
   jointMm: number
   jointColor: string
+  split?: Rows
+}
+/** A wall made of several pieces: rows from `from` upwards, whose cells name a piece (c is the covering itself). */
+export interface Rows {
+  pieces: Partial<Record<'f' | 'd' | 'l', { image: string; w: number; h: number; finish: Finish; motif: Motif }>>
+  rows: { y: number; h: number; cells: string }[]
+  from: number; period: number
+  /** Heights between which a listel also runs down both sides of each wall and along the top. */
+  frame: [number, number] | null
+  shares: Record<'c' | 'f' | 'd' | 'l', number>
 }
 export type Finish = 'brillant' | 'satine' | 'mat'
 export type Motif = 'identique' | 'rosace' | 'varie'
 export type Laying = 'droite' | 'decalee' | 'diagonale'
 
-const MAX = 12
+const MAX = 12, ROWS = 64
+/** Pictures of the pieces: floor, walls, second wall, then foncé, décor and listel of each wall. */
+const EXTRA = ['mur', 'mur2'].flatMap(z => ['f', 'd', 'l'].map(k => ({ z: z as Zone, k: k as 'f' | 'd' | 'l' }))), SLOTS = 3 + EXTRA.length
 const VERT = `#version 300 es
 in vec2 p; out vec2 q; void main(){ q = p; gl_Position = vec4(p, 0., 1.); }`
 
 const FRAG = `#version 300 es
 precision highp float; precision highp int;
 in vec2 q; out vec4 o;
-uniform sampler2D base, refl, mask, t0, t1, t2, parts, top;
+uniform sampler2D base, refl, mask, parts, top, ${Array.from({ length: SLOTS }, (_, i) => `t${i}`).join(', ')};
+uniform highp sampler2D rows;   // one line per zone; each texel: start, height, listel or not, cells in base 4
+uniform vec4 split[3];          // number of rows, height where they start, cells before they repeat
+uniform vec2 frame[3];
 uniform mat3 view; uniform vec2 tanF, px; uniform vec3 cam;
 uniform int n; uniform vec4 sA[${MAX}], sR[${MAX}], sH[${MAX}];
 uniform vec4 mA, mR; uniform int mirrors;
-uniform vec4 size[3];    // tile width and height, joint, laying
-uniform vec4 look[3];    // gloss, reflection blur, motif, tile present
+uniform vec4 size[${SLOTS}];    // tile width and height, joint, laying
+uniform vec4 look[${SLOTS}];    // gloss, reflection blur, motif, tile present
 uniform vec3 joint[3], mean[3]; uniform vec3 paint; uniform float wallTop;
 uniform vec3 front[2]; uniform vec2 topSize; uniform bool fitted;
 const float PI = 3.14159265, ALB = .75;
@@ -72,29 +87,47 @@ int nearest(vec3 from, vec3 d, out float t){
 }
 
 vec3 pick(int z, vec2 uv, vec2 dx, vec2 dy){
-  return z == 0 ? textureGrad(t0, uv, dx, dy).rgb : z == 1 ? textureGrad(t1, uv, dx, dy).rgb : textureGrad(t2, uv, dx, dy).rgb;
+  ${Array.from({ length: SLOTS - 1 }, (_, i) => `if (z == ${i}) return textureGrad(t${i}, uv, dx, dy).rgb;`).join('\n  ')}
+  return textureGrad(t${SLOTS - 1}, uv, dx, dy).rgb;
 }
 mat2 turn(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 
 // Colour of the covering at a point; dx, dy are the steps to the neighbouring pixels, in metres.
-vec3 cover(int z, bool isWall, vec2 p, vec2 dx, vec2 dy, out float gloss){
+// side is the distance to the nearer end of the wall.
+vec3 cover(int z, bool isWall, vec2 p, vec2 dx, vec2 dy, float side, out float gloss){
   gloss = 0.;
   if (look[z].w < .5) return paint;
   if (isWall && z == 1 && p.y > wallTop) return paint;
-  gloss = look[z].x;
-  vec2 wh = size[z].xy; float j = size[z].z, lay = size[z].w;
-  if (lay > 1.5){ mat2 r = turn(PI / 4.); p = r * p; dx = r * dx; dy = r * dy; }
-  vec2 cell = wh + j; vec2 g = p / cell;
-  if (lay > .5 && lay < 1.5) g.x += .5 * mod(floor(g.y), 2.);
-  vec2 id = floor(g), f = (g - id) * cell;                 // metres from the lower left of this cell
+  int slot = z; vec2 wh = size[z].xy, cell, id, f; float j = size[z].z, lay = size[z].w;
+  if (z > 0 && split[z].x > .5){
+    int l = 3 * z + 2; vec2 lw = size[l].xy; float y = p.y - split[z].y, t = lw.y + j; vec2 fr = frame[z];
+    bool within = y >= fr.x && y < fr.y, over = within && y > fr.y - t, beside = within && !over && side < t && y > fr.x + t;
+    if (over){ slot = l; wh = lw; cell = vec2(wh.x + j, t); id = vec2(floor(p.x / cell.x), 90.); f = vec2(p.x - id.x * cell.x, y - fr.y + t); }
+    else if (beside){ slot = l; wh = lw; cell = vec2(wh.x + j, t); id = vec2(floor(y / cell.x), 91.); f = vec2(y - id.x * cell.x, side); dx = dx.yx; dy = dy.yx; }
+    else {
+      int lo = 0, hi = int(split[z].x) - 1;
+      for (int k = 0; k < 6; k++){ int mid = (lo + hi + 1) / 2; if (texelFetch(rows, ivec2(mid, z), 0).x <= y) lo = mid; else hi = mid - 1; if (hi <= lo) break; }
+      vec4 r = texelFetch(rows, ivec2(lo, z), 0); bool thin = r.z > .5;
+      if (thin){ slot = l; wh = lw; }
+      cell = vec2(wh.x + j, r.y); float g = p.x / cell.x; if (!thin && lay > .5 && lay < 1.5) g += .5 * mod(float(lo), 2.);
+      id = vec2(floor(g), lo); f = vec2((g - id.x) * cell.x, mod(y - r.x, r.y));
+      if (!thin){ int k = int(mod(floor(r.w / pow(4., mod(id.x, split[z].z)) + .001), 4.)); if (k > 0) slot = 3 * z + k - 1; }
+    }
+  } else {
+    if (lay > 1.5){ mat2 r = turn(PI / 4.); p = r * p; dx = r * dx; dy = r * dy; }
+    cell = wh + j; vec2 g = p / cell;
+    if (lay > .5 && lay < 1.5) g.x += .5 * mod(floor(g.y), 2.);
+    id = floor(g); f = (g - id) * cell;                    // metres from the lower left of this cell
+  }
+  vec4 lk = look[slot]; gloss = lk.x;
   vec2 uv = f / wh, ux = dx / wh, uy = dy / wh;
   float a = 0.;
-  if (look[z].z > .5 && look[z].z < 1.5){ vec2 m = mod(id, 2.); a = m.y < .5 ? (m.x < .5 ? 1. : 2.) : (m.x < .5 ? 0. : 3.); }
-  if (look[z].z > 1.5) a = hash(id) > .5 ? 2. : 0.;
+  if (lk.z > .5 && lk.z < 1.5){ vec2 m = mod(id, 2.); a = m.y < .5 ? (m.x < .5 ? 1. : 2.) : (m.x < .5 ? 0. : 3.); }
+  if (lk.z > 1.5) a = hash(id) > .5 ? 2. : 0.;
   vec2 c = uv - .5;
   if (a > .5){ mat2 r = turn(-a * PI / 2.); c = r * c; ux = r * ux; uy = r * uy; }
-  vec3 col = pick(z, vec2(c.x + .5, .5 - c.y), vec2(ux.x, -ux.y), vec2(uy.x, -uy.y));
-  col *= 1. + (hash(id + 7.) - .5) * (look[z].z > 1.5 ? .07 : .025);
+  vec3 col = pick(slot, vec2(c.x + .5, .5 - c.y), vec2(ux.x, -ux.y), vec2(uy.x, -uy.y));
+  col *= 1. + (hash(id + 7.) - .5) * (lk.z > 1.5 ? .07 : .025);
   vec2 w = max(abs(dx) + abs(dy), vec2(1e-5));             // pixel size on the surface
   vec2 e = max(f - wh, -f); vec2 k = clamp((e + w * .5) / w, 0., 1.) ;
   k = min(k, vec2(1.)); vec2 near = min(f, wh - f);
@@ -110,7 +143,7 @@ vec3 shade(int i, vec3 from, vec3 d, vec3 dX, vec3 dY, float t, out float gloss)
   vec4 a = sA[i]; int ax = axisOf(a); vec3 p = from + d * t;
   vec2 c = place(a, p);
   vec2 cx = place(a, from + dX * (a.y - from[ax]) / dX[ax]) - c, cy = place(a, from + dY * (a.y - from[ax]) / dY[ax]) - c;
-  return cover(int(a.w + .5), ax != 2, c, cx, cy, gloss);
+  float at = ax == 1 ? p.x : p.y; return cover(int(a.w + .5), ax != 2, c, cx, cy, min(at - sR[i].x, sR[i].y - at), gloss);
 }
 
 vec3 tone(vec3 c){                      // Khronos PBR Neutral: keeps product colours true
@@ -177,12 +210,14 @@ const linear = (hex: string): number[] => [1, 3, 5].map(i => {
 })
 
 /** Average colour of an image, linear, for the soft reflections of one surface in another. */
+const averages = new WeakMap<HTMLImageElement, number[]>()
 function average(im: HTMLImageElement): number[] {
+  const known = averages.get(im); if (known) return known
   const c = document.createElement('canvas'); c.width = c.height = 8
   const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(im, 0, 0, 8, 8)
   const d = x.getImageData(0, 0, 8, 8).data, s = [0, 0, 0]
   for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) s[k]! += (d[i + k]! / 255) ** 2.2 / 64
-  return s
+  averages.set(im, s); return s
 }
 
 /** The map of the fittings at a size that is quick to read back. */
@@ -196,7 +231,8 @@ const LAYING = { droite: 0, decalee: 1, diagonale: 2 }, MOTIF = { identique: 0, 
 
 export class Viewer {
   yaw = 0; pitch = 0; fov = 1.25
-  onTap: (place: Zone | Part) => void = () => {}
+  /** `at` is the point of the wall that was touched: metres along it and above the floor. */
+  onTap: (place: Zone | Part, at?: [number, number]) => void = () => {}
   onMove: () => void = () => {}
   room: Room | null = null
   private canvas: HTMLCanvasElement
@@ -206,9 +242,10 @@ export class Viewer {
   private tex: Record<string, WebGLTexture> = {}
   private covers: Partial<Record<Zone, Covering>> = {}
   private means: Record<Zone, number[]> = { sol: [0.75, 0.75, 0.75], mur: [0.75, 0.75, 0.75], mur2: [0.75, 0.75, 0.75] }
+  private laid = new Map<string, string>()                   // the picture each slot holds
   private images = new Map<string, HTMLImageElement>()
   private roomImages: HTMLImageElement[] = []
-  private asked: Partial<Record<Zone, string>> = {}
+  private asked: Partial<Record<Zone, Covering>> = {}
   private wallTop = 9; private paint = '#f2ede2'
   private fittings: PartColors | null = null; private topImage: HTMLImageElement | null = null; private partMap: ImageData | null = null
   private frame = 0; private speed = 0; private off = new AbortController()
@@ -237,14 +274,14 @@ export class Viewer {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
     const l = gl.getAttribLocation(p, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0)
-    this.at.clear(); this.tex = {}
-    ;['base', 'refl', 'mask', 't0', 't1', 't2', 'parts', 'top'].forEach((n, i) => gl.uniform1i(this.u(n), i))
+    this.at.clear(); this.tex = {}; this.laid.clear()
+    ;['base', 'refl', 'mask', 't0', 't1', 't2', 'parts', 'top', ...EXTRA.map((_, i) => `t${i + 3}`), 'rows'].forEach((n, i) => gl.uniform1i(this.u(n), i))
   }
 
   private restore() {
     this.setup()
     this.uploadTop(); if (this.roomImages.length) this.uploadRoom()
-    for (const z of ZONES) { const c = this.covers[z], im = c && this.images.get(c.image); if (im) this.uploadTile(z, im) }
+    for (const z of ZONES) { const c = this.covers[z]; if (c) this.uploadCover(z, c) }
     this.draw()
   }
 
@@ -290,18 +327,29 @@ export class Viewer {
   }
   private wanted = ''
 
-  private uploadTile(z: Zone, im: HTMLImageElement) {
-    this.upload(`t${ZONES.indexOf(z)}`, 3 + ZONES.indexOf(z), im, true, true, this.gl.CLAMP_TO_EDGE)
-    this.means[z] = average(im)
+  /** Puts the pictures of a covering in their slots, those that are not there yet, and its rows in their line. */
+  private uploadCover(z: Zone, c: Covering) {
+    const put = (slot: number, src: string) => { const n = `t${slot}`; if (this.laid.get(n) !== src) { this.upload(n, slot < 3 ? 3 + slot : 5 + slot, this.images.get(src)!, true, true, this.gl.CLAMP_TO_EDGE); this.laid.set(n, src) } }
+    const s = c.split, at = ZONES.indexOf(z); put(at, c.image); this.means[z] = average(this.images.get(c.image)!)
+    if (!s) return
+    EXTRA.forEach((e, i) => { const p = e.z === z && s.pieces[e.k]; if (p) put(3 + i, p.image) })
+    this.means[z] = [0, 1, 2].map(i => (['c', 'f', 'd', 'l'] as const).reduce((sum, k) => { const im = this.images.get(k === 'c' ? c.image : s.pieces[k]?.image ?? ''); return im ? sum + s.shares[k] * average(im)[i]! : sum }, 0))
+    const d = new Float32Array(ROWS * 4), code = { c: 0, f: 1, d: 2, l: 0 } as Record<string, number>
+    s.rows.forEach((r, i) => d.set([r.y, r.h, r.cells[0] === 'l' ? 1 : 0, Array.from({ length: s.period }, (_, k) => code[r.cells[k % r.cells.length]!]! * 4 ** k).reduce((a, b) => a + b, 0)], i * 4))
+    const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + 8 + EXTRA.length)
+    if (!this.tex.rows) {
+      gl.bindTexture(gl.TEXTURE_2D, this.tex.rows = gl.createTexture()); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, ROWS, 3)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    }
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, at, ROWS, 1, gl.RGBA, gl.FLOAT, d)
   }
 
   async setCover(z: Zone, c: Covering | undefined) {
-    this.asked[z] = c?.image
+    this.asked[z] = c
     if (c) {
-      let im = this.images.get(c.image)
-      if (!im) { im = await loadImage(c.image); this.images.set(c.image, im) }
-      if (this.asked[z] !== c.image || this.off.signal.aborted) return
-      if (this.covers[z]?.image !== c.image) this.uploadTile(z, im)
+      await Promise.all([c.image, ...Object.values(c.split?.pieces ?? {}).map(p => p.image)].map(async src => { if (!this.images.has(src)) this.images.set(src, await loadImage(src)) }))
+      if (this.asked[z] !== c || this.off.signal.aborted) return
+      this.uploadCover(z, c)
     }
     this.covers[z] = c; this.draw()
   }
@@ -344,8 +392,9 @@ export class Viewer {
     const get = (z: Zone) => this.covers[z], fit = this.fittings
     gl.uniform1i(this.u('fitted'), this.roomImages[3] && this.topImage ? 1 : 0)
     gl.uniform3fv(this.u('front'), fit ? [...linear(fit.bas), ...linear(fit.haut)] : [.5, .5, .5, .5, .5, .5]); gl.uniform2f(this.u('topSize'), fit?.plan.w ?? 1, fit?.plan.h ?? 1)
-    gl.uniform4fv(this.u('size'), ZONES.flatMap(z => { const k = get(z); return k ? [k.w / 100, k.h / 100, k.jointMm / 1000, LAYING[k.laying]] : [1, 1, 0.002, 0] }))
-    gl.uniform4fv(this.u('look'), ZONES.flatMap(z => { const k = get(z); return k ? [...FINISH[k.finish], MOTIF[k.motif], 1] : [0, 0, 0, 0] }))
+    gl.uniform4fv(this.u('size'), ZONES.flatMap(z => { const k = get(z); return k ? [k.w / 100, k.h / 100, k.jointMm / 1000, LAYING[k.laying]] : [1, 1, 0.002, 0] }).concat(EXTRA.flatMap(e => { const p = get(e.z)?.split?.pieces[e.k]; return p ? [p.w / 100, p.h / 100, 0, 0] : [1, 0, 0, 0] })))
+    gl.uniform4fv(this.u('look'), ZONES.flatMap(z => { const k = get(z); return k ? [...FINISH[k.finish], MOTIF[k.motif], 1] : [0, 0, 0, 0] }).concat(EXTRA.flatMap(e => { const p = get(e.z)?.split?.pieces[e.k]; return p ? [...FINISH[p.finish], MOTIF[p.motif], 1] : [0, 0, 0, 0] })))
+    gl.uniform4fv(this.u('split'), ZONES.flatMap(z => { const s = get(z)?.split; return s ? [s.rows.length, s.from, s.period, 0] : [0, 0, 1, 0] })); gl.uniform2fv(this.u('frame'), ZONES.flatMap(z => get(z)?.split?.frame ?? [0, 0]))
     gl.uniform3fv(this.u('joint'), ZONES.flatMap(z => linear(get(z)?.jointColor ?? '#cccccc')))
     gl.uniform3fv(this.u('mean'), ZONES.flatMap(z => this.means[z]))
     gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -353,7 +402,7 @@ export class Viewer {
   }
 
   /** The kitchen fitting or the tiled surface under a point of the canvas. */
-  zoneAt(x: number, y: number): Zone | Part | null {
+  zoneAt(x: number, y: number): { place: Zone | Part; at?: [number, number] } | null {
     const room = this.room; if (!room) return null
     const b = this.canvas.getBoundingClientRect(), [tx, ty] = this.tans(), m = this.basis()
     const v = [((x - b.left) / b.width * 2 - 1) * tx, 1, (1 - (y - b.top) / b.height * 2) * ty]
@@ -362,18 +411,18 @@ export class Viewer {
     if (f) {
       const px = Math.floor((Math.atan2(d[0]!, d[1]!) / (2 * Math.PI) + .5) * f.width) % f.width, py = Math.min(f.height - 1, Math.floor((.5 - Math.asin(d[2]! / Math.hypot(...d)) / Math.PI) * f.height))
       const c = f.data.subarray((py * f.width + px) * 4, (py * f.width + px) * 4 + 3), k = c.findIndex(v => v > 127)
-      if (k >= 0) return (['bas', 'haut', 'plan'] as Part[])[k]!
+      if (k >= 0) return { place: (['bas', 'haut', 'plan'] as Part[])[k]! }
     }
-    let best = 1e9, zone: Zone | null = null
+    let best = 1e9, found: { place: Zone; at: [number, number] } | null = null
     for (const s of room.surfaces) {
       const i = AXIS[s.axis], k = d[i]!; if (k * s.face >= 0) continue
       const t = (s.pos - room.camera[i]!) / k; if (t <= 0 || t >= best) continue
       const p = d.map((q, j) => room.camera[j]! + q * t), cu = s.axis === 'x' ? p[1]! : p[0]!, cv = s.axis === 'z' ? p[1]! : p[2]!
       if (cu < s.u[0] || cu > s.u[1] || cv < s.z[0] || cv > s.z[1]) continue
       const a = s.arch; if (a && ((cv < a[2]! && Math.abs(cu - a[0]!) < a[1]!) || Math.hypot(cu - a[0]!, cv - a[2]!) < a[3]!)) continue
-      best = t; zone = s.group
+      best = t; found = { place: s.group, at: [s.axis === 'x' ? s.face * cu : s.axis === 'y' ? -s.face * cu : cu, cv] }
     }
-    return zone
+    return found
   }
 
   private gestures() {
@@ -397,7 +446,7 @@ export class Viewer {
     const up = (e: PointerEvent) => {
       if (!on.delete(e.pointerId)) return
       if (on.size) { gap = 0; return }
-      if (moved < 8) { this.speed = 0; const z = e.type === 'pointerup' ? this.zoneAt(e.clientX, e.clientY) : null; if (z) this.onTap(z) }
+      if (moved < 8) { this.speed = 0; const z = e.type === 'pointerup' ? this.zoneAt(e.clientX, e.clientY) : null; if (z) this.onTap(z.place, z.at) }
       this.draw()
     }
     c.addEventListener('pointerup', up, o); c.addEventListener('pointercancel', up, o)

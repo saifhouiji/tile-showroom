@@ -44,6 +44,12 @@ test('a tile is checked before it is published', () => {
 })
 
 test('a Tunisian number gets its country code', () => {
-  assert.deepEqual(checkShop({ name: 'X', whatsapp: '20 000 000' }), { name: 'X', whatsapp: '21620000000' })
+  assert.deepEqual(checkShop({ name: 'X', whatsapp: '20 000 000' }), { name: 'X', whatsapp: '21620000000', logo: '' })
   assert.equal(typeof checkShop({ name: 'X', whatsapp: '123' }), 'string')
+})
+
+test('a logo is a small picture and nothing else', () => {
+  const shop = (logo: string) => checkShop({ name: 'X', whatsapp: '', logo })
+  assert.deepEqual(shop('data:image/png;base64,AAAA'), { name: 'X', whatsapp: '', logo: 'data:image/png;base64,AAAA' })
+  for (const bad of ['https://ailleurs.tn/logo.png', 'data:image/svg+xml;base64,AAAA', 'data:image/png;base64,AA"onerror=', `data:image/png;base64,${'A'.repeat(400_000)}`]) assert.equal(typeof shop(bad), 'string')
 })

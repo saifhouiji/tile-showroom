@@ -71,7 +71,7 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
       env.DB.prepare('SELECT id, data, image_version AS v FROM tiles ORDER BY created_at DESC'), env.DB.prepare("SELECT value FROM settings WHERE key = 'shop'")])
     return json({
       tiles: tiles!.results.map(r => ({ ...JSON.parse(String(r.data)), id: r.id, image: `api/image/${r.id}?v=${r.v}` })),
-      shop: shop!.results[0] ? JSON.parse(String(shop!.results[0].value)) : { name: '', whatsapp: '' },
+      shop: shop!.results[0] ? JSON.parse(String(shop!.results[0].value)) : { name: '', whatsapp: '', logo: '' },
     })
   }
   const im = path.match(/^image\/([\w-]{1,40})$/)

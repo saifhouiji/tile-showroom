@@ -22,7 +22,7 @@ export function Sign({ catalog }: { catalog: Catalog }) {
       <button class="primary" onClick={() => print()}><Icon name="print" />Imprimer</button></header>
     {/^https?:\/\/(localhost|127\.|\[)/.test(base) || catalog.local ? <p class="no-print warn">Ces codes mènent à {base}. Imprimez-les seulement depuis l’adresse publique du site.</p> : null}
     {what === 'sign'
-      ? <article class="poster"><div class="band" /><p class="shop">{catalog.shop.name || 'Showroom'}</p><h1>Essayez votre carrelage chez vous</h1>
+      ? <article class="poster"><div class="band" />{catalog.shop.logo && <img class="logo" src={catalog.shop.logo} alt="" />}<p class="shop">{catalog.shop.name || 'Showroom'}</p><h1>Essayez votre carrelage chez vous</h1>
           <Qr value={base} /><ol><li>Scannez le code avec l’appareil photo.</li><li>Choisissez une pièce, puis vos carreaux.</li><li>Envoyez votre choix au vendeur.</li></ol><p class="free">Gratuit, sans compte et sans application.</p><div class="band" /></article>
       : <article class="labels">{catalog.examples ? <p>Ajoutez d’abord vos carreaux.</p> : catalog.tiles.map(t => <div key={t.id}><Qr value={`${base}#carreau=${encodeURIComponent(t.ref)}`} /><p><b>{t.name}</b><span>Réf. {t.ref}</span><span>{size(t)}</span><small>Scannez pour le voir posé</small></p></div>)}</article>}
   </main>

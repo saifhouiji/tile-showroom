@@ -1,8 +1,9 @@
 // A customer's choices, how they travel in the address, and the quantities they imply.
 import type { Tile } from './tiles.ts'
-import type { Laying, Zone } from './viewer.ts'
+import { splitIn, splitOut, type Split } from './split.ts'
+import type { Laying, Room, Zone } from './viewer.ts'
 
-export interface Choice { ref: string; laying: Laying; joint: number }
+export interface Choice { ref: string; laying: Laying; joint: number; split?: Split }
 /** Fittings of the kitchens and bathrooms, as indexes into FRONTS (lower and upper cupboards) and WORKTOPS. */
 export interface Fittings { bas: number; haut: number; plan: number }
 export interface Design { room: string; sol: Choice | null; mur: Choice | null; mur2: Choice | null; height: number; paint: number; meubles: Fittings | null }
@@ -17,19 +18,20 @@ export const WORKTOPS = [
   { name: 'Granito', image: 'carreaux/granito.webp', w: 0.8, h: 0.8 }, { name: 'Béton', image: 'carreaux/beton.webp', w: 1.2, h: 1.2 }, { name: 'Ardoise', image: 'carreaux/ardoise.webp', w: 1, h: 1 },
 ]
 
-/** A model of a room. `start` holds the example tiles it opens with: walls, second surface, floor. */
-export interface Model { id: string; name: string; start: [string | null, string | null, string | null]; meubles?: Fittings; noUppers?: true }
+/** A model of a room. `start` holds the example tiles it opens with: walls, second surface, floor.
+ * `seen` is the height, in metres, where the second surface shows: above the worktop or the bath, and under the upper cupboards. */
+export interface Model { id: string; name: string; start: [string | null, string | null, string | null]; meubles?: Fittings; noUppers?: true; seen?: [number, number?] }
 export const SECTIONS: { id: string; name: string; models: Model[] }[] = [
   { id: 'salle-de-bain', name: 'Salle de bain', models: [
-    { id: 'salle-de-bain-compacte', name: 'Compacte', start: [null, 'EX-07', 'EX-14'], meubles: { bas: 0, haut: 0, plan: 2 }, noUppers: true },
-    { id: 'salle-de-bain-douche', name: 'Douche', start: [null, 'EX-05', 'EX-11'], meubles: { bas: 1, haut: 1, plan: 0 }, noUppers: true },
-    { id: 'salle-de-bain-familiale', name: 'Familiale', start: [null, 'EX-10', 'EX-14'], meubles: { bas: 3, haut: 3, plan: 0 }, noUppers: true } ] },
+    { id: 'salle-de-bain-compacte', name: 'Compacte', seen: [0.56], start: [null, 'EX-07', 'EX-14'], meubles: { bas: 0, haut: 0, plan: 2 }, noUppers: true },
+    { id: 'salle-de-bain-douche', name: 'Douche', start: [null, 'EX-18', 'EX-11'], meubles: { bas: 1, haut: 1, plan: 0 }, noUppers: true },
+    { id: 'salle-de-bain-familiale', name: 'Familiale', seen: [0.56], start: [null, 'EX-10', 'EX-14'], meubles: { bas: 3, haut: 3, plan: 0 }, noUppers: true } ] },
   { id: 'cuisine', name: 'Cuisine', models: [
-    { id: 'cuisine-en-l', name: 'En L', start: [null, 'EX-07', 'EX-14'], meubles: { bas: 0, haut: 0, plan: 0 } },
-    { id: 'cuisine-jardin', name: 'Sur jardin', start: [null, 'EX-05', 'EX-11'], meubles: { bas: 1, haut: 1, plan: 1 }, noUppers: true },
-    { id: 'cuisine-en-u', name: 'En U', start: [null, 'EX-07', 'EX-12'], meubles: { bas: 2, haut: 2, plan: 0 } },
-    { id: 'cuisine-bleue', name: 'Bleue', start: [null, 'EX-03', 'EX-11'], meubles: { bas: 3, haut: 3, plan: 0 } },
-    { id: 'cuisine-banquette', name: 'Banquette', start: [null, 'EX-08', 'EX-14'], meubles: { bas: 4, haut: 4, plan: 1 }, noUppers: true } ] },
+    { id: 'cuisine-en-l', name: 'En L', seen: [0.9, 1.45], start: [null, 'EX-07', 'EX-14'], meubles: { bas: 0, haut: 0, plan: 0 } },
+    { id: 'cuisine-jardin', name: 'Sur jardin', seen: [0.9], start: [null, 'EX-05', 'EX-11'], meubles: { bas: 1, haut: 1, plan: 1 }, noUppers: true },
+    { id: 'cuisine-en-u', name: 'En U', seen: [0.9, 1.45], start: [null, 'EX-07', 'EX-12'], meubles: { bas: 2, haut: 2, plan: 0 } },
+    { id: 'cuisine-bleue', name: 'Bleue', seen: [0.9, 1.45], start: [null, 'EX-03', 'EX-11'], meubles: { bas: 3, haut: 3, plan: 0 } },
+    { id: 'cuisine-banquette', name: 'Banquette', seen: [0.9], start: [null, 'EX-08', 'EX-14'], meubles: { bas: 4, haut: 4, plan: 1 }, noUppers: true } ] },
   { id: 'salon', name: 'Salon', models: [
     { id: 'salon-villa', name: 'Villa', start: [null, 'EX-10', 'EX-11'] },
     { id: 'salon-claire', name: 'Clair', start: [null, 'EX-11', 'EX-14'] } ] },
@@ -45,6 +47,12 @@ export const modelOf = (room: string) => sectionOf(room).models.find(m => m.id =
 export const colours = (f: Fittings) => ({ bas: FRONTS[f.bas]!.color, haut: FRONTS[f.haut]!.color, plan: WORKTOPS[f.plan]! })
 /** The fittings of a model that take a colour, known before its pictures are loaded. */
 export const partsOf = (room: string): (keyof Fittings)[] => { const m = modelOf(room); return !m.meubles ? [] : m.noUppers ? ['bas', 'plan'] : ['bas', 'haut', 'plan'] }
+/** Where the tiles of a wall start and end, in metres above the floor. */
+export function span(room: Room, zone: Zone, height: number): [number, number] {
+  const top = Math.max(...room.surfaces.filter(s => s.group === zone && s.axis !== 'z').map(s => s.z[1]))
+  if (zone === 'mur') return [0, Math.min(top, room.heights[height] ?? top)]
+  const seen = modelOf(room.id).seen; return [seen?.[0] ?? 0, seen?.[1] ?? top]
+}
 export const roomName = (room: string) => { const s = sectionOf(room); return s.models.length > 1 ? `${s.name}, modèle ${modelOf(room).name}` : s.name }
 export const JOINTS = [
   { name: 'Blanc', color: '#e9e5dc' }, { name: 'Beige', color: '#c9b899' }, { name: 'Gris', color: '#94928d' }, { name: 'Anthracite', color: '#45464a' },
@@ -54,13 +62,13 @@ export const PAINTS = [
 ]
 export const LAYINGS: { id: Laying; name: string }[] = [{ id: 'droite', name: 'Droite' }, { id: 'decalee', name: 'Décalée' }, { id: 'diagonale', name: 'Diagonale' }]
 
-const choiceOut = (c: Choice) => [encodeURIComponent(c.ref), LAYINGS.findIndex(l => l.id === c.laying), c.joint].join('~')
+const choiceOut = (c: Choice) => [encodeURIComponent(c.ref), LAYINGS.findIndex(l => l.id === c.laying), c.joint, ...(c.split ? [splitOut(c.split)] : [])].join('~')
 function choiceIn(s: string | undefined): Choice | null {
   if (!s) return null
-  const [ref, lay, joint] = s.split('~')
+  const [ref, lay, joint, layout, rows] = s.split('~'), split = splitIn(layout, rows)
   let name: string
   try { name = decodeURIComponent(ref!) } catch { return null }
-  return name ? { ref: name, laying: LAYINGS[Number(lay)]?.id ?? 'droite', joint: JOINTS[Number(joint)] ? Number(joint) : 0 } : null
+  return name ? { ref: name, laying: LAYINGS[Number(lay)]?.id ?? 'droite', joint: JOINTS[Number(joint)] ? Number(joint) : 0, ...(split ? { split } : {}) } : null
 }
 
 export function toHash(d: Design): string {

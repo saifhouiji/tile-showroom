@@ -97,6 +97,40 @@ def plain(color, seed, amount=.3):
     return Image.fromarray((np.clip(a * k[..., None], 0, 1) * 255).astype(np.uint8))
 
 
+
+# A model in four pieces, 40 x 25 cm with a 40 x 8 cm listel: brushed linen, light and dark, a leaf picture and a border.
+W, H = 1024, 640
+
+def linen(color, seed, w=W, h=H, amount=.05):
+    g = np.random.default_rng(seed); threads = np.asarray(Image.fromarray((g.random((h, 24)) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC), np.float32) / 255 - .5
+    cloud = np.asarray(Image.fromarray((g.random((5, 8)) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC), np.float32) / 255 - .5
+    a = np.array([int(color[i:i + 2], 16) for i in (1, 3, 5)], np.float32); return Image.fromarray(np.clip(a * (1 + amount * (threads + 1.2 * cloud))[..., None], 0, 255).astype(np.uint8))
+
+
+def leaves():
+    y = np.mgrid[:H, :W][0] / H; im = Image.fromarray(np.stack([232 - 70 * y] * 3, -1).astype(np.uint8)); g = np.random.default_rng(4)
+    for blur, tones, n in ((16, (165, 200), 9), (6, (120, 165), 5), (0, (45, 90), 3)):   # far leaves are pale and soft
+        for _ in range(n):
+            lay = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(lay); t = int(g.uniform(*tones)); c = (g.uniform(0, W), g.choice([-30, H + 30])); up = math.pi / 2 if c[1] < 0 else -math.pi / 2; lean = up + g.uniform(-.7, .7); L = g.uniform(.6, .95) * H
+            d.line([c, (c[0] + L * math.cos(lean), c[1] + L * math.sin(lean))], fill=(t, t, t, 255), width=5)
+            for k in range(3, 17):
+                q = (c[0] + L * k / 16 * math.cos(lean), c[1] + L * k / 16 * math.sin(lean)); r = 190 * math.sin(math.pi * (k + 1) / 20) + 25
+                for side in (-1, 1): petal(d, q, lean + side * (.95 - k * .025), 0, r, 11, (t, t, t, 255)); 
+            im.paste(lay.filter(ImageFilter.GaussianBlur(blur)) if blur else lay, (0, 0), lay.filter(ImageFilter.GaussianBlur(blur)) if blur else lay)
+    return im.filter(ImageFilter.GaussianBlur(.6))
+
+
+def border():
+    h = 205; im = linen('#e9e7e2', 97, W, h, .03); d = ImageDraw.Draw(im); greys = ['#3b3d40', '#8d8f90', '#c3bfb6', '#5e6163', '#a89f90']
+    for x0 in (0, W // 2):
+        for k in range(9): d.rectangle([x0 + 14, 12 + k * 20, x0 + 230, 12 + k * 20 + (12 if k % 2 else 17)], fill=greys[k % 5])
+        for x, y, r, c in ((300, 62, 40, 0), (392, 128, 54, 3), (468, 52, 27, 4), (300, 158, 25, 1)):
+            for a in range(8): disc(d, (x0 + x + r * .68 * math.cos(a * math.pi / 4), y + r * .68 * math.sin(a * math.pi / 4)), r * .34, greys[c])
+            disc(d, (x0 + x, y), r * .62, greys[c]); disc(d, (x0 + x, y), r * .3, '#e9e7e2')
+    return im
+
+
 for name, im in dict(etoile=etoile(), rosace=rosace(), triangle=triangle(), quadrilobe=quadrilobe(), ciment=ciment(), zellige=plain('#3f8f78', 51), bleu=plain('#1f5796', 61),
-                     ivoire=plain('#ece4d2', 71, .12), miel=plain('#cf8f2c', 81)).items():
+                     ivoire=plain('#ece4d2', 71, .12), miel=plain('#cf8f2c', 81),
+                     **{'lin-clair': linen('#dcdad5', 91), 'lin-fonce': linen('#74777a', 93, amount=.16), 'lin-decor': leaves(), 'lin-listel': border(), 'faience-blanche': plain('#eeebe2', 101, .1)}).items():
     im.save(f'{sys.argv[1]}/{name}.webp', quality=86, method=6)

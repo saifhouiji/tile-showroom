@@ -16,8 +16,9 @@ From a PC instead: `npm install`, `npx wrangler login`, `npx wrangler secret put
 
 Then, on the public address:
 
-1. Open `#gerant`, sign in, and add the shop's name, the seller's WhatsApp number and the tiles.
-2. Open **Affiche et étiquettes** and print the A4 sign, and one QR label per tile. The codes contain the address of the page you print from, so print from the final public address.
+1. Open `#gerant`, sign in, and add the shop's name, its logo, the seller's WhatsApp number and the tiles.
+2. For a model sold in several pieces, add its clair first, then use the **Foncé**, **Décor** and **Listel** buttons under it.
+3. Open **Affiche et étiquettes** and print the A4 sign, and one QR label per tile. The codes contain the address of the page you print from, so print from the final public address.
 
 Until the first tile is added, customers see invented example tiles.
 
@@ -38,6 +39,7 @@ Open http://localhost:8787. Tests: `npm test`, then `npm run build` and `npm run
 
 - **Rooms.** `rooms/` builds the rooms in Blender: five kitchens, three bathrooms, two living rooms, a hall, a small garden and a balcony. Each is rendered once into 360° images: light, reflections, and a mask of the surfaces to tile. The phone draws one rectangle and computes the tiles in the shader (`src/viewer.ts`), at their real size, lit by the room and reflected in the mirror and in polished floors. This gives the look of a slow render at the speed of a photo. The limit is that the customer looks around from one spot and cannot walk.
 - **Furniture colours.** Cupboards, washstands and worktops are rendered in neutral grey, with one more image that marks them. The shader gives them their colour, so any colour can be offered without a new render. The colours are in `src/design.ts` (`FRONTS`, `WORKTOPS`).
+- **Models in several pieces.** A faience model can have a clair, a foncé, a décor and a listel (a thin border). Each is a tile of its own; `of` and `role` tie it to its clair, so the database did not change. `src/split.ts` turns a layout (how much foncé, lines of décor and listel, or a contour) into rows for a wall of any height, counts each piece, and writes the customer's own changes in the link. `src/compose.tsx` is the page for it, with the mesh where one tile or one row is changed. A changed tile repeats along the wall every 2, 3, 4 or 6 tiles.
 - **Photos.** `src/photo.ts` finds the four corners, squares the tile, and reads the light from the white paper around it to remove shadows and yellow lamps. The owner can move the corners.
 - **Links.** The whole design is in the address after `#`, so it is never sent to the server or stored.
 - **Server.** `worker/index.ts`, one password, a signed 30-day cookie, 8 wrong tries per 15 minutes. Changing the password signs everyone out.
@@ -47,5 +49,6 @@ Rooms are rendered again only when their design changes: `pip install bpy pillow
 ## Not done
 
 - Not tested with real tile photos, a real phone or real customers.
+- A customer's pattern repeats along the wall; a single tile in one place only is not possible yet.
 - Sinks, toilets and taps are part of the rooms and cannot be exchanged yet.
 - No link with Rackwell, no Arabic, no room with the customer's own dimensions.

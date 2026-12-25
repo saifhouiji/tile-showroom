@@ -1,4 +1,5 @@
 // From a phone photo of one tile to a flat, evenly lit square-on picture of it.
+import { LOGO_MAX } from './tiles.ts'
 
 export type Point = [number, number]
 export type Quad = [Point, Point, Point, Point]   // top left, top right, bottom right, bottom left
@@ -173,6 +174,12 @@ export async function readPhoto(file: Blob, max: number): Promise<HTMLCanvasElem
     c.getContext('2d', { willReadFrequently: true })!.drawImage(im, 0, 0, c.width, c.height)
     return c
   } finally { URL.revokeObjectURL(url) }
+}
+
+/** A logo small enough to travel with the catalogue. */
+export async function readLogo(file: Blob): Promise<string> {
+  for (const max of [480, 240]) { const s = (await readPhoto(file, max)).toDataURL('image/webp', .9); if (s.length <= LOGO_MAX) return s }
+  throw new Error('Ce logo est trop lourd.')
 }
 
 export function shrink(c: HTMLCanvasElement, max: number): Pixels {
