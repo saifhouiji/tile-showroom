@@ -2,7 +2,7 @@
 
 A web page for the tile showroom. The customer scans a QR code on a sign, picks a room, and sees the shop's faience and floor tiles laid in it, in 360°, without an account. The owner adds a tile from one phone photo. The interface is in French.
 
-It is separate from [Rackwell](https://github.com/saifdinne/saifdinne/blob/main/docs/README.md), the shop's stock and sales app: its own repository, packages and database. Rackwell runs on the shop's PC and holds prices, debts and customers, so the public must not reach it. This site holds only what customers may see. A later link would send names, stock and prices one way, from Rackwell to here.
+It is separate from [Rackwell](https://github.com/saifhouiji/saifdinne/blob/main/docs/README.md), the shop's stock and sales app: its own repository, packages and database. Rackwell runs on the shop's PC and holds prices, debts and customers, so the public must not reach it. This site holds only what customers may see. A later link would send names, stock and prices one way, from Rackwell to here.
 
 ## Put it online
 
