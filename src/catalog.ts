@@ -4,7 +4,7 @@ import type { Project } from './project.ts'
 import type { Shop, Tile, TileData } from './tiles.ts'
 
 /** `connected`: the tiles are the shop's own, sent by Rackwell. Otherwise they are invented examples and nothing can be handed to a seller. */
-export interface Catalog { tiles: Tile[]; shop: Shop; connected: boolean }
+export interface Catalog { tiles: Tile[]; shop: Shop; connected: boolean; /** The shop takes projects: a code that the seller scans. */ projects?: boolean }
 
 export class ApiError extends Error {
   status: number

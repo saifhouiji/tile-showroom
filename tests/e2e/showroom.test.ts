@@ -46,7 +46,7 @@ const rackwell = async (path: string, method = 'GET', body?: unknown, key = KEY)
   return { status: r.status, body: await r.json() as Record<string, any> }
 }
 const hashOf = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
-const shop = { name: 'Magasin Essai', whatsapp: '20000000', logo: '' }, access = { open: true, hours: 24, signs: [SIGN] }
+const shop = { name: 'Magasin Essai', whatsapp: '20000000', logo: '' }, access = { open: true, hours: 24, signs: [SIGN], projects: true }
 const red = { id: '7', ref: 'R 1/a', name: 'Rouge', w: 20, h: 20, use: 'mur', finish: 'mat', motif: 'identique', price: 12.5, available: true }
 let photo: Uint8Array
 const send = (over: Record<string, unknown> = {}) => rackwell('catalogue', 'PUT', { shop, access, tiles: [{ ...red, image: hashOf(photo) }], ...over })
@@ -104,6 +104,15 @@ test('a project is changed by its own phone only', async () => {
   assert.equal((await call(`projects/${code}`, 'PUT', { rooms: [{ ...project.rooms[0], name: 'Salon' }], secret })).status, 200)
   const got = await rackwell(`projects/${code}`); assert.equal(got.body.rooms[0].name, 'Salon'); assert.equal('secret' in got.body, false)
   assert.equal((await rackwell('projects/PRJZZZZZZZZ')).status, 404)
+})
+
+test('without projects, the default, the customer shares the choice but nothing is left with the shop', async () => {
+  await send({ access: { open: true, hours: 24, signs: [SIGN] } })
+  const { cookie } = await enter(), post = (path: string, method: string) => fetch(`${URL}api/${path}`, { method, headers: { cookie, ...from }, body: '{}' })
+  assert.equal((await post('projects', 'POST')).status, 403); assert.equal((await post('projects/PRJABCDEFGH', 'PUT')).status, 403)
+  const p = await phone(); await p.goto(`${URL}#q=${SIGN}`); await settled(p); await p.click('.tile:has-text("Rouge")'); await p.click('text=Terminer'); await p.waitForSelector('text=Votre choix')
+  assert.equal(await p.locator('text=Montrer au vendeur').count(), 0); assert.equal(await p.locator('a[href*="wa.me"]').count(), 1)
+  await send()
 })
 
 test('from the code on a tile to the code shown to the seller', async () => {

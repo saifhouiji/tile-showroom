@@ -155,7 +155,7 @@ export function Customer({ catalog }: { catalog: Catalog }) {
       {zone === 'mur' && room && <Pills label="Hauteur des carreaux" value={design.height} options={room.heights.map((h, id) => ({ id, name: id === 2 ? 'Tout le mur' : `${h.toFixed(2).replace('.', ',')} m` }))} onChange={height => { chosen.current = true; setDesign(d => ({ ...d, height })) }} />}
       <Pills label="Peinture" value={design.paint} options={PAINTS.map((p, id) => ({ id, ...p }))} onChange={paint => { chosen.current = true; setDesign(d => ({ ...d, paint })) }} />
     </Sheet>}
-    {sheet === 'send' && <Send connected={catalog.connected} design={design} tiles={tiles} room={room} names={names} whatsapp={shop.whatsapp} parts={parts} viewer={viewer.current} onClose={() => setSheet('')} />}
+    {sheet === 'send' && <Send connected={catalog.connected} projects={!!catalog.projects} design={design} tiles={tiles} room={room} names={names} whatsapp={shop.whatsapp} parts={parts} viewer={viewer.current} onClose={() => setSheet('')} />}
   </main>
 }
 
@@ -173,7 +173,7 @@ async function small(viewer: Viewer | null): Promise<string> {
   const url = c.toDataURL('image/jpeg', .72); return url.length <= PICTURE_MAX ? url : ''
 }
 
-function Send({ connected, design, tiles, room: shape, names, whatsapp, parts, viewer, onClose }: { connected: boolean; design: Design; parts: Part[]; tiles: Tile[]; room: Room | null; names: Record<Zone, string>; whatsapp: string; viewer: Viewer | null; onClose: () => void }) {
+function Send({ connected, projects, design, tiles, room: shape, names, whatsapp, parts, viewer, onClose }: { connected: boolean; projects: boolean; design: Design; parts: Part[]; tiles: Tile[]; room: Room | null; names: Record<Zone, string>; whatsapp: string; viewer: Viewer | null; onClose: () => void }) {
   const [m2, setM2] = useState<Record<Zone, string>>({ sol: '', mur: '', mur2: '' }), [done, setDone] = useState(''), [code, setCode] = useState(''), [saving, setSaving] = useState(false)
   const lines = (['mur', 'mur2', 'sol'] as Zone[]).flatMap(z => { const c = design[z], t = c && tiles.find(x => x.ref === c.ref); if (!t) return []
     const wall = wallOf(tiles, shape, z, c, design.height), m = area(m2[z]), lay = c!.laying === 'diagonale' && wall ? 'droite' : c!.laying
@@ -204,15 +204,15 @@ function Send({ connected, design, tiles, room: shape, names, whatsapp, parts, v
     <button onClick={() => setCode('')}>Modifier</button>
   </Sheet>
   return <Sheet title="Votre choix" onClose={onClose}>
-    <p class="lead">{connected ? 'Notez la surface si vous la connaissez, puis montrez votre choix au vendeur.' : 'Notez la surface pour avoir une quantité, puis envoyez votre choix.'}</p>
+    <p class="lead">{projects ? 'Notez la surface si vous la connaissez, puis montrez votre choix au vendeur.' : 'Notez la surface pour avoir une quantité, puis envoyez votre choix.'}</p>
     <ul class="lines">{lines.map(({ z, t, first, name, q }) => <li key={z + t.id}><Thumb tile={t} /><div><b>{names[z]} : {name}</b><small>Réf. {t.ref} · {size(t)}</small>
       {q && <small class="strong">{q.pieces} pièces, soit {metres(q.m2)}{q.price !== null && `, ${money(q.price)}`}</small>}</div>
       {first && <label>m²<input inputMode="decimal" value={m2[z]} onInput={e => { const v = e.currentTarget.value; setM2(o => ({ ...o, [z]: v })) }} aria-label={`Surface en m², ${names[z]}`} /></label>}</li>)}
       {!lines.length && <li>Aucun carreau choisi pour cette pièce.</li>}</ul>
     {lines.some(l => l.q) && <p class="lead">Quantités avec 10 % de plus pour les coupes (15 % en diagonale){total > 0 && <>, total estimé <b>{money(total)}</b></>}. À confirmer par le vendeur.</p>}
-    {connected && lines.length > 0 && <button class="primary big" disabled={saving} onClick={hand}>{saving ? 'Un instant…' : 'Montrer au vendeur'}</button>}
+    {projects && lines.length > 0 && <button class="primary big" disabled={saving} onClick={hand}>{saving ? 'Un instant…' : 'Montrer au vendeur'}</button>}
     <div class="actions">
-      <a class={connected ? 'button' : 'primary'} target="_blank" rel="noopener" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(text)}`}><Icon name="send" />WhatsApp</a>
+      <a class={projects ? 'button' : 'primary'} target="_blank" rel="noopener" href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(text)}`}><Icon name="send" />WhatsApp</a>
       <button onClick={picture}><Icon name="camera" />Garder l’image</button>
       <button onClick={() => navigator.clipboard.writeText(text).then(() => say('Copié.'), () => say('La copie est bloquée par le navigateur.'))}>Copier</button>
     </div>

@@ -55,10 +55,10 @@ export function checkShop(v: unknown): Shop | string {
 }
 
 /** Who may enter: nobody while closed, otherwise people who scanned a sign that is still active. */
-export interface Access { open: boolean; hours: number; signs: string[] }
+export interface Access { open: boolean; hours: number; signs: string[]; /** Customers may leave a project for the seller. Off unless Rackwell says so. */ projects: boolean }
 export const SIGN = /^[A-Z2-9]{8}$/
 export function checkAccess(v: unknown): Access | string {
   const t = (v ?? {}) as Record<string, unknown>, hours = Number(t.hours)
   if (typeof t.open !== 'boolean' || !Number.isInteger(hours) || hours < 1 || hours > 720 || !Array.isArray(t.signs) || t.signs.length > 200 || !t.signs.every(s => typeof s === 'string' && SIGN.test(s))) return 'Les règles d’accès ne sont pas valables.'
-  return { open: t.open, hours, signs: t.signs as string[] }
+  return { open: t.open, hours, signs: t.signs as string[], projects: t.projects === true }
 }
