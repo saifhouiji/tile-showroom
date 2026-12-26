@@ -23,9 +23,9 @@ function Mini({ wall: { pieces: p }, split }: { wall: Wall; split: Split }) {
   return <i class="mini" aria-hidden="true">{[...rows].reverse().map((r, i) => <i key={i} style={{ height: `${Math.max(3, Math.min(r.h, H - r.y) / H * 100)}%`, ...picture(p, r.cells[0] as Kind), backgroundSize: `${(p[r.cells[0] as Kind] ?? p.c).w / wide}% ${Math.min(100, r.h / Math.min(r.h, H - r.y) * 100)}%` }} />)}{contour && <i class="ring" />}</i>
 }
 
-export function Composer({ wall, split, onChange, mesh, setMesh, brush, setBrush, reach, setReach, onBack }: { wall: Wall; split: Split; onChange: (s: Split) => void; mesh: boolean; setMesh: (on: boolean) => void; brush: Kind; setBrush: (k: Kind) => void; reach: number; setReach: (n: number) => void; onBack: () => void }) {
+export function Composer({ wall, split, onChange, mesh, setMesh, brush, setBrush, reach, setReach, flat, onBack }: { /** Without the 3D view there is no wall to touch: the rows are changed in the list. */ flat: boolean; wall: Wall; split: Split; onChange: (s: Split) => void; mesh: boolean; setMesh: (on: boolean) => void; brush: Kind; setBrush: (k: Kind) => void; reach: number; setReach: (n: number) => void; onBack: () => void }) {
   const p = wall.pieces, kinds = KINDS.filter(k => p[k.id]), [tab, setTab] = useState(0)
-  if (mesh) return <Mesh wall={wall} split={split} onChange={onChange} kinds={kinds} brush={brush} setBrush={setBrush} reach={reach} setReach={setReach} onDone={() => setMesh(false)} />
+  if (mesh) return <Mesh wall={wall} split={split} onChange={onChange} kinds={kinds} brush={brush} setBrush={setBrush} reach={reach} setReach={setReach} flat={flat} onDone={() => setMesh(false)} />
   const now = { ...split, part: p.f ? split.part : 0, deco: p.d ? split.deco : 0, listel: p.l ? split.listel : 0, rows: null, singles: [] }
   const by = (names: string[], key: 'part' | 'deco' | 'listel') => names.map((name, i) => ({ name, split: { ...now, [key]: i } }))
   const tabs = [{ name: 'Prêts', list: readyLayouts(p) }, ...(p.f ? [{ name: 'Foncé', list: by(DARK.map(d => d.name), 'part') }] : []), ...(p.d ? [{ name: 'Décor', list: by(DECOS, 'deco') }] : []), ...(p.l ? [{ name: 'Listel', list: by(LISTELS, 'listel') }] : [])]
@@ -41,7 +41,7 @@ export function Composer({ wall, split, onChange, mesh, setMesh, brush, setBrush
 export const ONCE = 0, WHOLE_ROW = 1
 const REACH = [{ id: ONCE, name: 'Ce carreau' }, { id: WHOLE_ROW, name: 'La ligne' }, ...PERIODS.filter(n => n > 1).map(n => ({ id: n, name: `1 sur ${n}` }))]
 
-function Mesh({ wall, split, onChange, kinds, brush, setBrush, reach, setReach, onDone }: { wall: Wall; split: Split; onChange: (s: Split) => void; kinds: { id: Kind; name: string }[]; brush: Kind; setBrush: (k: Kind) => void; reach: number; setReach: (n: number) => void; onDone: () => void }) {
+function Mesh({ wall, split, onChange, kinds, brush, setBrush, reach, setReach, flat, onDone }: { flat: boolean; wall: Wall; split: Split; onChange: (s: Split) => void; kinds: { id: Kind; name: string }[]; brush: Kind; setBrush: (k: Kind) => void; reach: number; setReach: (n: number) => void; onDone: () => void }) {
   const p = wall.pieces, H = wall.to - wall.from, rows = rowsOf(p, split, wall.from, wall.to, joint(p)).filter(r => r.y < H - .01), period = Math.max(reach, periodOf(rows.map(r => r.cells)))
   const cols = Math.ceil((p.c.w > p.c.h * 1.2 ? 4 : 7) / period) * period, alone = split.singles?.length ?? 0
   // The rows drawn above the list continue its last one; they become rows of their own as soon as one is changed.
@@ -50,7 +50,7 @@ function Mesh({ wall, split, onChange, kinds, brush, setBrush, reach, setReach, 
   const choose = (n: number) => { setReach(n); if (n > 1 && split.rows) onChange({ ...split, rows: repeat(split.rows, n) }) }
   return <div class="composer meshed">
     <div class="brushes" role="group" aria-label="Pièce à poser">{kinds.map(k => <button key={k.id} aria-pressed={k.id === brush} onClick={() => setBrush(k.id)}><i style={picture(p, k.id)} />{k.name}</button>)}</div>
-    <div class="choices" role="group" aria-label="Ce qui change">{REACH.map(n => <button key={n.id} aria-pressed={n.id === reach} onClick={() => choose(n.id)}>{n.name}</button>)}</div>
+    <div class="choices" role="group" aria-label="Ce qui change">{REACH.filter(n => !flat || n.id !== ONCE).map(n => <button key={n.id} aria-pressed={n.id === reach} onClick={() => choose(n.id)}>{n.name}</button>)}</div>
     <p class="hint" role="status">{brush === 'l' ? 'Touchez le mur : un listel se pose au-dessus de cette ligne.' : reach === ONCE ? alone >= MAX_SINGLES ? `${MAX_SINGLES} carreaux changés : c’est le maximum.` : `Touchez un carreau sur le mur. Lui seul change${alone ? ` (${alone} changé${alone > 1 ? 's' : ''})` : ''}.` : reach === WHOLE_ROW ? 'Touchez une ligne, ici ou sur le mur.' : `Touchez un carreau, ici ou sur le mur. Il se répète tous les ${reach}.`}</p>
     {reach !== ONCE && <div class="mesh">{rows.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => { const line = r.cells[0] === 'l', n = line ? Math.max(1, Math.round(cols * p.c.w / p.l!.w)) : cols
       return <div key={i} class={line ? 'line' : ''}><button class="all" aria-label={`Ligne ${i + 1} entière en ${name(brush)}`} onClick={() => put(i, null)}>›</button>

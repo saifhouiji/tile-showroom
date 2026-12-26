@@ -29,6 +29,14 @@ export function piecesOf(tiles: Tile[], t: Tile | undefined): Pieces | null {
   return p.f || p.d || p.l ? p : null
 }
 
+/** A layout without the pieces that this model does not have. */
+export const only = (p: Pieces, s: Split): Split => ({ ...s, part: p.f ? s.part : 0, deco: p.d ? s.deco : 0, listel: p.l ? s.listel : 0 })
+/** The pieces that a layout asks for and that are no longer in the catalogue. */
+export function lost(p: Partial<Pieces> | null, s: Split): Kind[] {
+  const used = s.rows ? s.rows.join('') : `${s.part ? 'f' : ''}${s.deco ? 'd' : ''}${s.listel ? 'l' : ''}`
+  return (['f', 'd', 'l'] as const).filter(k => !p?.[k] && (used.includes(k) || s.singles?.some(x => x.kind === k)))
+}
+
 const base = (p: Pieces, joint: number) => p.c.h / 100 + joint, thin = (p: Pieces, joint: number) => (p.l ? p.l.h / 100 : 0) + joint
 
 /** The kinds of the rows of a ready layout, from the bottom. `from` is where the tiles start, `to` where they end. */

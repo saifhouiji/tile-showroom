@@ -13,17 +13,28 @@ export interface TileData {
   motif: Motif
   /** Dinars per m², or null when the shop does not show it. */
   price: number | null
+  /** How the shop sells it, so that the phone and the counter reach the same total. Absent when HouijiStore is too old to say it. */
+  pack?: Pack
   /** In stock or not, never how much. Absent when the shop does not show it. */
   available?: boolean
   /** A piece of a model sold in several: the id of its clair tile, and what this one is. */
   of?: string; role?: Role
 }
+/** `pieces` tiles in one `unit` (a box, or 1 when sold singly), or null when it is sold by the exact m². `price` is for one unit, in dinars. */
+export interface Pack { unit: string; pieces: number | null; price: number | null }
 export interface Tile extends TileData { id: string; image: string }
 /** `logo` is a small picture written as a data address, or empty. */
 export interface Shop { name: string; whatsapp: string; logo: string }
 export const LOGO_MAX = 400_000
 
 const oneOf = <T extends string>(v: unknown, all: readonly T[]): T | null => all.includes(v as T) ? v as T : null
+
+/** A pack that is not valid is dropped alone: the tile stays, without a total. */
+function checkPack(v: unknown): Pack | null {
+  const p = (v ?? {}) as Record<string, unknown>, unit = String(p.unit ?? '').trim(), pieces = p.pieces === null ? null : Number(p.pieces), price = p.price === null || p.price === undefined ? null : Number(p.price)
+  if (!unit || unit.length > 40 || /\p{Cc}/u.test(unit) || (pieces !== null && !(Number.isInteger(pieces) && pieces >= 1 && pieces <= 100000)) || (price !== null && !(price >= 0 && price < 10_000_000))) return null
+  return { unit, pieces, price: price === null ? null : Math.round(price * 1000) / 1000 }
+}
 
 /** Checks a tile. Returns the clean tile, with nothing else that was sent, or a message in French. */
 export function checkTile(v: unknown): TileData | string {
@@ -38,9 +49,9 @@ export function checkTile(v: unknown): TileData | string {
   if (motif === 'rosace' && w !== h) return 'Le motif à quatre carreaux demande un carreau carré.'
   const price = t.price === null || t.price === undefined ? null : Number(t.price)
   if (price !== null && !(price >= 0 && price < 100000)) return 'Le prix n’est pas valable.'
-  const role = oneOf(t.role, ['f', 'd', 'l'] as const), of = role && /^[\w-]{1,40}$/.test(String(t.of ?? '')) ? String(t.of) : null
+  const role = oneOf(t.role, ['f', 'd', 'l'] as const), pack = checkPack(t.pack), of = role && /^[\w-]{1,40}$/.test(String(t.of ?? '')) ? String(t.of) : null
   if (of && role === 'l' && w < h) return 'Un listel se pose en longueur : sa largeur est plus grande que sa hauteur.'
-  return { ref, name, w, h, use, finish, motif, price: price === null ? null : Math.round(price * 1000) / 1000, ...(typeof t.available === 'boolean' ? { available: t.available } : {}), ...(of && role ? { of, role } : {}) }
+  return { ref, name, w, h, use, finish, motif, price: price === null ? null : Math.round(price * 1000) / 1000, ...(pack ? { pack } : {}), ...(typeof t.available === 'boolean' ? { available: t.available } : {}), ...(of && role ? { of, role } : {}) }
 }
 
 export function checkShop(v: unknown): Shop | string {

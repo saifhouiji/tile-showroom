@@ -194,6 +194,65 @@ test('the controls step aside, and a long catalogue can be searched', async () =
   await send()
 })
 
+test('the phone announces what the counter will charge, and says what it leaves out', async () => {
+  const image = hashOf(photo), wall = { ...red, id: '20', ref: 'W1', name: 'Mur A', w: 20, h: 30, price: 32, pack: { unit: 'boîte', pieces: 25, price: 48 }, image }, floor = { ...red, id: '21', ref: 'S1', name: 'Sol B', use: 'sol', w: 60, h: 60, price: null, pack: { unit: 'boîte', pieces: 4, price: null }, image }
+  await send({ tiles: [wall, floor] })
+  const p = await phone(); p.on('dialog', d => void d.accept()); await p.goto(`${URL}#q=${SIGN}`); await settled(p); await p.click('text=Terminer')
+  const input = p.locator('.lines input'), total = p.locator('.total'); await input.nth(0).fill('10')
+  assert.match(await p.innerText('.lines'), /184 pièces, soit 11,04 m²/); assert.match(await total.innerText(), /8 × boîte de 25, soit 200 pièces \(12 m²\), dont 16 en plus[\s\S]*Estimation partielle[\s\S]*384,000 DT[\s\S]*Non compté \(1\) : Sol \(surface à indiquer\)/)
+  await input.nth(1).fill('6'); assert.match(await total.innerText(), /Estimation partielle[\s\S]*Non compté \(1\) : Sol B \(prix à demander\)/)
+  await input.nth(1).fill('six'); assert.match(await total.innerText(), /Sol \(surface illisible\)/)
+  await input.nth(1).fill('0'); assert.match(await total.innerText(), /Total estimé/); assert.doesNotMatch(await total.innerText(), /Non compté/)
+  assert.match(decodeURIComponent((await p.getAttribute('a[href*="wa.me"]', 'href'))!), /184 pièces pour 10 m²[\s\S]*8 × boîte de 25[\s\S]*Total estimé : 384,000 DT/)
+  // The measures survive closing, a change of model and a reload.
+  await p.click('[aria-label="Fermer"]'); await p.click('text=Terminer'); assert.equal(await input.nth(0).inputValue(), '10')
+  await p.click('[aria-label="Fermer"]'); await p.reload(); await settled(p); await p.click('text=Terminer'); assert.deepEqual([await input.nth(0).inputValue(), await input.nth(1).inputValue()], ['10', '0'])
+  // A second room has its own code, so the first one keeps what the seller quoted.
+  await p.click('text=Montrer au vendeur'); const bath = await p.innerText('.project b'); await p.click('[aria-label="Fermer"]')
+  await p.click('.rooms >> text="Cuisine"'); await settled(p); await p.click('text=Terminer'); assert.equal(await input.nth(0).inputValue(), '', 'another room, other measures')
+  await input.nth(0).fill('3'); await p.click('text=Montrer au vendeur'); const kitchen = await p.innerText('.project b'); assert.notEqual(kitchen, bath)
+  const names = async (code: string) => (await rackwell(`projects/${code}`)).body.rooms.map((r: { name: string; surfaces: { m2: number }[] }) => `${r.name} ${r.surfaces.map(x => x.m2)}`)
+  assert.deepEqual([await names(bath), await names(kitchen)], [['Salle de bain, modèle Compacte 10'], ['Cuisine, modèle En L 3,']])
+  await p.click('text=Modifier'); await p.click('text=Effacer les surfaces, nouveau projet'); assert.equal(await input.nth(0).inputValue(), '')
+  await p.click('text=Montrer au vendeur'); assert.notEqual(await p.innerText('.project b'), kitchen, 'the next customer has a fresh project')
+  // HouijiStore from before the packs: no total rather than one that the counter would not keep.
+  const { pack: _, ...old } = wall; await send({ tiles: [old] }); await p.reload(); await settled(p); await p.click('text=Terminer'); await input.nth(0).fill('10'); assert.equal(await p.locator('.total b').count(), 0)
+  await send()
+})
+
+test('a label or a link of a tile that is gone never shows another one', async () => {
+  const image = hashOf(photo), other = { ...red, id: '30', ref: 'ANCIEN', name: 'Autre', image }
+  await send({ tiles: [other, { ...red, id: '31', ref: 'NOUVEAU', name: 'Renommé', image }] })
+  const p = await phone(), open = async (rest: string) => { await p.goto('about:blank'); await p.goto(`${URL}#q=${SIGN}&${rest}`); await settled(p); return p.innerText('.current') }
+  assert.match(await open('carreau=ANCIEN&article=31'), /Renommé/, 'its reference changed, the label still finds it')
+  assert.match(await open('carreau=ANCIEN&article=29'), /Réf\. ANCIEN\s*Plus disponible/, 'its reference was given to another tile')
+  await p.waitForSelector('[role=alert]:has-text("La référence ANCIEN n’est plus disponible")'); await p.reload(); await settled(p); assert.match(await p.innerText('.current'), /Plus disponible/)
+  await p.click('text=Terminer'); assert.match(await p.innerText('.lines'), /réf\. ANCIEN[\s\S]*Plus disponible/); assert.ok(await p.locator('text=Montrer au vendeur').isDisabled()); await p.click('[aria-label="Fermer"]')
+  await p.click('.tile:has-text("Autre")'); assert.match(await p.innerText('.current'), /Autre/); assert.equal(await p.locator('.note.bad').count(), 0)
+  assert.match(await open('p=salon-villa&mur2=PARTI~0~0'), /Réf\. PARTI/, 'an old link')
+  // A piece of a model that is gone: the wall is not counted as if it were whole.
+  assert.match(await open('p=salon-villa&mur2=ANCIEN~0~0~200&i=~~30') + await p.innerText('.note.bad'), /Autre : foncé plus disponible/)
+  await send()
+})
+
+test('a showroom that is away asks to try again and never shows invented tiles', async () => {
+  const p = await phone()
+  for (const answer of [{ status: 503, contentType: 'text/html', body: '<h1>Maintenance</h1>' }, { status: 200, contentType: 'text/html', body: '<h1>Wi-Fi</h1>' }, { status: 200, contentType: 'application/json', body: '{' }]) {
+    await p.route('**/api/catalogue', r => r.fulfill(answer)); await p.goto('about:blank'); await p.goto(`${URL}#q=${SIGN}&p=cuisine-bleue`); await p.waitForSelector('text=Réessayer'); assert.equal(await p.locator('text=Carreaux d’exemple').count(), 0)
+    assert.match(p.url(), /q=/, 'a reload still has the code'); await p.unroute('**/api/catalogue'); await p.click('text=Réessayer'); await p.waitForSelector('.tile:has-text("Rouge")'); assert.match(p.url(), /p=cuisine-bleue/)
+  }
+  // The key of a joined shop is missing: the same database, served without it.
+  const port = PORT + 1, bare = spawn(process.execPath, [wrangler, 'dev', '--port', String(port), '--persist-to', state], { env, stdio: 'ignore' })
+  try { let r: Response | null = null; for (let i = 0; !r && i < 100; i++) { r = await fetch(`http://localhost:${port}/api/catalogue`).catch(() => null); if (!r) await new Promise(ok => setTimeout(ok, 300)) }; assert.equal(r?.status, 503) } finally { bare.kill() }
+})
+
+test('a phone without 3D still chooses, counts and shares', async () => {
+  const p = await phone(); await p.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, t: string, ...a: unknown[]) { return /webgl/.test(t) ? null : (get as Function).call(this, t, ...a) } as typeof get })
+  await p.goto(`${URL}#q=${SIGN}`); await settled(p); await p.waitForSelector('text=Ce téléphone n’affiche pas la 3D'); assert.equal(await p.locator('text=Glissez pour tourner').count(), 0); assert.equal(await p.locator('.view canvas').count(), 0)
+  await p.click('.rooms >> text="Salon"'); await settled(p); await p.waitForSelector('.flat'); await p.click('text=Terminer'); await p.locator('.lines input').first().fill('10'); assert.match(await p.innerText('.lines'), /275 pièces/)
+  assert.equal(await p.locator('text=Garder l’image').count(), 0); await p.click('text=Montrer au vendeur'); await p.waitForSelector('.project')
+})
+
 test('the files of the page carry their protections', async () => {
   const page = await fetch(URL), script = (await page.text()).match(/assets\/[^"]+\.js/)![0]
   assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'self'.*frame-ancestors 'none'/); assert.equal(page.headers.get('x-content-type-options'), 'nosniff')

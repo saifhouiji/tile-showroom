@@ -17,12 +17,12 @@ One thing is left, and only the owner of the Cloudflare account can do it: **the
 
 Choose one way.
 
-**From a PC** (simplest): `npm install`, `npx wrangler login`, `npm run deploy`.
+**From a PC** (simplest): `npm install`, `npx wrangler login`, `npm run deploy:first`. It creates the database. Every later time: `npm run deploy`, which changes the tables before the code goes online and stops if they cannot be changed.
 
 **From GitHub, at each merge into `main`:**
 
 1. Cloudflare, **My Profile**, **API Tokens**: open the token used by the build and add **Account, D1, Edit**.
-2. Worker **tile-showroom**, **Settings**, **Build**: set the deploy command to `npm run deploy`. The default, `npx wrangler deploy`, does not create the tables.
+2. Worker **tile-showroom**, **Settings**, **Build**: set the deploy command to `npm run deploy` (`npm run deploy:first` if the database does not exist yet). The default, `npx wrangler deploy`, does not create the tables.
 
 Then, whichever the way:
 
@@ -32,7 +32,7 @@ Then, whichever the way:
 ## Before each deployment
 
 - [ ] The checks of the pull request are green.
-- [ ] Changes to `migrations/` only add. The new code goes online a moment before its tables change, and going back must still work with them.
+- [ ] Changes to `migrations/` only add. The tables change a moment before the new code goes online, so the old code must still work with them, also after going back.
 - [ ] If the exchange with HouijiStore changed (`docs/rackwell.md`), this site goes online first and HouijiStore after.
 
 ## Just after
