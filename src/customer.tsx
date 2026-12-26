@@ -1,6 +1,6 @@
 // What the customer sees after scanning the sign.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { forgetProjects, hasProjects, keepAreas, readAreas, saveProject, signCode, type Areas, type Catalog } from './catalog.ts'
+import { forgetCustomer, keepAreas, readAreas, saveProject, signCode, type Areas, type Catalog } from './catalog.ts'
 import { Composer, ONCE, splitOf, touch, WHOLE_ROW, type Wall } from './compose.tsx'
 import { colours, defaultChoice, findTiles, fromHash, FRONTS, JOINTS, jointMm, LAYINGS, metres, modelOf, money, order, PAINTS, partsOf, quantity, readArea, roomName, SECTIONS, sectionOf, size, span, tileOf, toHash, wasteOf, WORKTOPS, type Choice, type Design } from './design.ts'
 import { Logo } from './logo.tsx'
@@ -155,23 +155,24 @@ export function Customer({ catalog }: { catalog: Catalog }) {
         {parts.length > 0 && <button aria-pressed={!!part} onClick={() => setPart(part ?? parts[0]!)}>Meubles</button>}</div>
       <div class="bar">
         <p class="current" aria-live="polite">{part && fittings ? <><b>{(part === 'plan' ? WORKTOPS : FRONTS)[fittings[part]]!.name}</b> <span>{partNames(design.room)[part]}</span></>
-          : current ? <><b>{current.name}</b> <span>{pieces ? `${pieces.length} pièces : ${pieces.map(k => k.name.toLowerCase()).join(', ')}` : current.price !== null ? `${money(current.price)}/m²` : `${current.ref} · ${size(current)}`}</span>
+          : current ? <><b>{current.name}</b> <span>{pieces ? `${pieces.length} pièces : ${pieces.map(k => k.name.toLowerCase()).join(', ')}` : `${current.ref} · ${size(current)}${current.price !== null ? ` · ${money(current.price)}/m²` : ''}`}</span>
             {!pieces && current.available !== undefined && <span class={current.available ? 'stock yes' : 'stock'}>{current.available ? 'En stock' : 'Stock à vérifier'}</span>}</> : gone ? <><b>Réf. {choice!.ref}</b> <span class="stock">Plus disponible</span></> : <><b>Sans carreaux</b> <span>{zone === 'sol' ? 'sol nu' : 'mur peint'}</span></>}</p>
         {wall && !composing && <button class="round" aria-label="Composer le mur" onClick={() => setComposing(true)}><Icon name="grid" /></button>}
         <button class="round" aria-label="Pose, joints et couleur" onClick={() => setSheet('tune')}><Icon name="tune" /></button>
-        <button class="primary" onClick={() => setSheet('send')}>Terminer</button>
+        <button class="primary" onClick={() => setSheet('send')}>Voir mon choix</button>
       </div></>}
       {part && fittings ? <div class="fittings">
         <div class="tabs" role="group" aria-label="Élément">{parts.map(p => <button key={p} aria-pressed={p === part} onClick={() => setPart(p)}>{partNames(design.room)[p]}</button>)}</div>
         <div class="strip" key={part}>{(part === 'plan' ? WORKTOPS : FRONTS).map((o, i) => <button key={o.name} class="tile swatch" aria-pressed={fittings[part] === i} onClick={() => { chosen.current = true; setDesign(d => ({ ...d, meubles: { ...fittings, [part]: i } })) }}>
           {'image' in o ? <img class="thumb" src={o.image} alt="" /> : <i class="thumb" style={{ background: o.color }} />}<span>{o.name}</span></button>)}</div>
       </div> : wall && choice && composing ? <Composer key={choice.ref} wall={wall} split={splitOf(choice)} onChange={split => change({ ...choice, split: only(wall.pieces, split) })} flat={flat} mesh={mesh} setMesh={setMesh} brush={piece} setBrush={setBrush} reach={reach} setReach={setReach} onBack={() => setComposing(false)} />
-        : <div class="strip" ref={strip}>
-        {list.length > MANY && <button class="tile every" onClick={() => setSheet('all')}><i class="thumb"><Icon name="search" /></i><span>Chercher</span><small>{list.length} carreaux</small></button>}
+        : <div class="pick">
+        {list.length > MANY && <button class="every" aria-label={`Chercher parmi ${list.length} carreaux`} onClick={() => setSheet('all')}><Icon name="search" /><span>Chercher</span></button>}
+        <div class="strip" ref={strip}>
         {list.map(t => <TileButton key={t.id} tile={t} pressed={t.id === current?.id} composed={zone !== 'sol' && !!piecesOf(tiles, t)} onPick={() => pickTile(t)} />)}
         <button class="tile" aria-pressed={!choice} onClick={() => change(null)}><i class="thumb none" /><span>Sans</span><small>{zone === 'sol' ? 'sol nu' : 'peinture'}</small></button>
         {!list.length && <p class="empty">Aucun carreau pour cette surface.</p>}
-      </div>}
+      </div></div>}
     </section>}
     {sheet === 'tune' && <Sheet title={`Pose : ${names[zone].toLowerCase()}`} onClose={() => setSheet('')}>
       {choice && <><Pills label="Pose" value={choice.laying} options={wall ? LAYINGS.filter(l => l.id !== 'diagonale') : LAYINGS} onChange={laying => change({ ...choice, laying })} />
@@ -304,7 +305,6 @@ function Send({ connected, projects, design, tiles, room: shape, names, areas, s
       {sum && <p class="sum"><span>{left.length ? 'Estimation partielle' : 'Total estimé'}</span><b>{money(total)}</b></p>}
       {without && <p class="warn">{without}</p>}
       <p class="lead">Quantités avec 10 % de plus pour les coupes (15 % en diagonale). À confirmer par le vendeur.</p></div>}
-    {(Object.values(areas).some(Boolean) || hasProjects()) && <button class="quiet" onClick={() => { if (confirm('Effacer les surfaces et commencer un nouveau projet ? Les codes déjà montrés au vendeur restent valables.')) { forgetProjects(); setAreas({}) } }}>Effacer les surfaces, nouveau projet</button>}
     {projects && blocked && <p class="warn">Remplacez le carreau qui n’est plus disponible avant de montrer votre choix au vendeur.</p>}
     {projects && surfaces.length > 0 && <button class="primary big" disabled={saving || blocked || surfaces.every(s => s.m2 === 0)} onClick={hand}>{saving ? 'Un instant…' : 'Montrer au vendeur'}</button>}
     <div class="actions">
@@ -313,5 +313,11 @@ function Send({ connected, projects, design, tiles, room: shape, names, areas, s
       <button onClick={() => navigator.clipboard.writeText(text).then(() => say('Copié.'), () => say('La copie est bloquée par le navigateur.'))}>Copier</button>
     </div>
     <p role="status" class="lead">{done}</p>
+    <button class="quiet" onClick={() => { if (confirm('Nouveau client : effacer les carreaux choisis, les surfaces et les projets de cet appareil ? Les codes déjà montrés au vendeur restent valables.')) newCustomer() }}>Nouveau client, tout effacer</button>
   </Sheet>
+}
+/** On a phone or a tablet that the shop lends: nothing of the last customer stays, not even behind « Annuler ». The visit itself stays open. */
+function newCustomer() {
+  forgetCustomer()
+  history.replaceState(null, '', location.pathname + location.search); location.reload()
 }

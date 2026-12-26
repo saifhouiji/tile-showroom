@@ -56,7 +56,7 @@ const enter = async (code = SIGN) => { const r = await fetch(`${URL}api/visit`, 
 
 test('without HouijiStore, visitors see example tiles and nothing to hand to a seller', async () => {
   const p = await phone(); await p.goto(`${URL}#q=${SIGN}`); await settled(p)
-  await p.waitForSelector('text=Carreaux d’exemple'); await p.click('text=Terminer'); await p.waitForSelector('text=Votre choix')
+  await p.waitForSelector('text=Carreaux d’exemple'); await p.click('text=Voir mon choix'); await p.waitForSelector('text=Votre choix')
   assert.equal(await p.locator('text=Montrer au vendeur').count(), 0)
   photo = Uint8Array.from(Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; g.fillStyle = '#b02a20'; g.fillRect(0, 0, 256, 256); return c.toDataURL('image/jpeg', .9).split(',')[1]! }), 'base64'))
 })
@@ -110,7 +110,7 @@ test('without projects, the default, the customer shares the choice but nothing 
   await send({ access: { open: true, hours: 24, signs: [SIGN] } })
   const { cookie } = await enter(), post = (path: string, method: string) => fetch(`${URL}api/${path}`, { method, headers: { cookie, ...from }, body: '{}' })
   assert.equal((await post('projects', 'POST')).status, 403); assert.equal((await post('projects/PRJABCDEFGH', 'PUT')).status, 403)
-  const p = await phone(); await p.goto(`${URL}#q=${SIGN}`); await settled(p); await p.click('.tile:has-text("Rouge")'); await p.click('text=Terminer'); await p.waitForSelector('text=Votre choix')
+  const p = await phone(); await p.goto(`${URL}#q=${SIGN}`); await settled(p); await p.click('.tile:has-text("Rouge")'); await p.click('text=Voir mon choix'); await p.waitForSelector('text=Votre choix')
   assert.equal(await p.locator('text=Montrer au vendeur').count(), 0); assert.equal(await p.locator('a[href*="wa.me"]').count(), 1)
   await send()
 })
@@ -125,7 +125,7 @@ test('from the code on a tile to the code shown to the seller', async () => {
   for (const z of ['Murs', 'Baignoire']) { await customer.click(`.zones >> text="${z}"`); await customer.click('.strip >> text="Sans"') }
   const [r2, g2] = await colour(customer, .5, .5) as [number, number, number]
   assert.ok(Math.abs(r2 - g2) < 30, 'without tiles the wall is painted')
-  await customer.click('.tile:has-text("Rouge")'); await customer.click('text=Terminer')
+  await customer.click('.tile:has-text("Rouge")'); await customer.click('text=Voir mon choix')
   await customer.locator('.lines input').first().fill('10')
   const message = decodeURIComponent((await customer.getAttribute('a[href*="wa.me"]', 'href'))!)
   assert.match(message, /réf\. R 1\/a, 20 × 20 cm, 275 pièces/)
@@ -153,7 +153,7 @@ test('the customer composes a wall from clair and foncé, and the seller gets ea
   await p.click('[aria-label="Annuler le dernier changement"]'); await p.waitForFunction(() => !location.href.includes('~200~')); await p.click('[aria-label="Rétablir"]'); await p.waitForURL(/~200~~/)
   await p.click('text="Recommencer"'); await p.click('text="1 sur 4"'); await p.click('.mesh > div:nth-child(2) .cells button:nth-child(3)'); await p.waitForURL(/~200~[^&]*ccfc/)
   const before = p.url(), box = (await p.locator('.view canvas').boundingBox())!; await p.click('[aria-label="Pièce à poser"] >> text="Clair"'); await p.mouse.click(box.x + box.width * .4, box.y + box.height * .5); await p.waitForFunction(u => location.href !== u, before)
-  await p.click('text="Terminé"'); await p.click('text="Terminer"'); await p.locator('.lines input').first().fill('10')
+  await p.click('text="Terminé"'); await p.click('text="Voir mon choix"'); await p.locator('.lines input').first().fill('10')
   const message = decodeURIComponent((await p.getAttribute('a[href*="wa.me"]', 'href'))!), n = [...message.matchAll(/Douche : Rouge.*?, (\d+) pièces/g)].map(m => Number(m[1]))
   assert.equal(n.length, 2, message); assert.ok(n[0]! + n[1]! >= 275 && n[0]! + n[1]! <= 276, message)
   await p.click('text=Montrer au vendeur'); const { body } = await rackwell(`projects/${await p.innerText('.project b')}`), { m2, lines } = body.rooms[0].surfaces[0] as { m2: number; lines: { article: string; share: number; waste: number }[] }
@@ -179,7 +179,7 @@ test('the customer changes the colours of the kitchen, and they follow to anothe
   await p.click('text="Plan de travail"'); await p.click('text="Marbre blanc"'); await p.waitForURL(/m=10\.0\.2/)
   await p.click('.models >> text="Sur jardin"'); await settled(p); await p.waitForURL(/p=cuisine-jardin.*m=10\.0\.2/)
   assert.equal(await p.locator('text="Meubles hauts"').count(), 0, 'this kitchen has no upper cupboards')
-  await p.click('text=Terminer'); const message = decodeURIComponent((await p.getAttribute('a[href*="wa.me"]', 'href'))!)
+  await p.click('text=Voir mon choix'); const message = decodeURIComponent((await p.getAttribute('a[href*="wa.me"]', 'href'))!)
   assert.match(message, /Meubles bas : Bordeaux\n• Plan de travail : Marbre blanc/); assert.match(message, /m=10\.0\.2/)
 })
 
@@ -197,7 +197,7 @@ test('the controls step aside, and a long catalogue can be searched', async () =
 test('the phone announces what the counter will charge, and says what it leaves out', async () => {
   const image = hashOf(photo), wall = { ...red, id: '20', ref: 'W1', name: 'Mur A', w: 20, h: 30, price: 32, pack: { unit: 'boîte', pieces: 25, price: 48 }, image }, floor = { ...red, id: '21', ref: 'S1', name: 'Sol B', use: 'sol', w: 60, h: 60, price: null, pack: { unit: 'boîte', pieces: 4, price: null }, image }
   await send({ tiles: [wall, floor] })
-  const p = await phone(); p.on('dialog', d => void d.accept()); await p.goto(`${URL}#q=${SIGN}`); await settled(p); await p.click('text=Terminer')
+  const p = await phone(); p.on('dialog', d => void d.accept()); await p.goto(`${URL}#q=${SIGN}`); await settled(p); await p.click('text=Voir mon choix')
   const input = p.locator('.lines input'), total = p.locator('.total'); await input.nth(0).fill('10')
   assert.match(await p.innerText('.lines'), /184 pièces, soit 11,04 m²/); assert.match(await total.innerText(), /8 × boîte de 25, soit 200 pièces \(12 m²\), dont 16 en plus[\s\S]*Estimation partielle[\s\S]*384,000 DT[\s\S]*Non compté \(1\) : Sol \(surface à indiquer\)/)
   await input.nth(1).fill('6'); assert.match(await total.innerText(), /Estimation partielle[\s\S]*Non compté \(1\) : Sol B \(prix à demander\)/)
@@ -205,18 +205,20 @@ test('the phone announces what the counter will charge, and says what it leaves 
   await input.nth(1).fill('0'); assert.match(await total.innerText(), /Total estimé/); assert.doesNotMatch(await total.innerText(), /Non compté/)
   assert.match(decodeURIComponent((await p.getAttribute('a[href*="wa.me"]', 'href'))!), /184 pièces pour 10 m²[\s\S]*8 × boîte de 25[\s\S]*Total estimé : 384,000 DT/)
   // The measures survive closing, a change of model and a reload.
-  await p.click('[aria-label="Fermer"]'); await p.click('text=Terminer'); assert.equal(await input.nth(0).inputValue(), '10')
-  await p.click('[aria-label="Fermer"]'); await p.reload(); await settled(p); await p.click('text=Terminer'); assert.deepEqual([await input.nth(0).inputValue(), await input.nth(1).inputValue()], ['10', '0'])
+  await p.click('[aria-label="Fermer"]'); await p.click('text=Voir mon choix'); assert.equal(await input.nth(0).inputValue(), '10')
+  await p.click('[aria-label="Fermer"]'); await p.reload(); await settled(p); await p.click('text=Voir mon choix'); assert.deepEqual([await input.nth(0).inputValue(), await input.nth(1).inputValue()], ['10', '0'])
   // A second room has its own code, so the first one keeps what the seller quoted.
   await p.click('text=Montrer au vendeur'); const bath = await p.innerText('.project b'); await p.click('[aria-label="Fermer"]')
-  await p.click('.rooms >> text="Cuisine"'); await settled(p); await p.click('text=Terminer'); assert.equal(await input.nth(0).inputValue(), '', 'another room, other measures')
+  await p.click('.rooms >> text="Cuisine"'); await settled(p); await p.click('text=Voir mon choix'); assert.equal(await input.nth(0).inputValue(), '', 'another room, other measures')
   await input.nth(0).fill('3'); await p.click('text=Montrer au vendeur'); const kitchen = await p.innerText('.project b'); assert.notEqual(kitchen, bath)
   const names = async (code: string) => (await rackwell(`projects/${code}`)).body.rooms.map((r: { name: string; surfaces: { m2: number }[] }) => `${r.name} ${r.surfaces.map(x => x.m2)}`)
   assert.deepEqual([await names(bath), await names(kitchen)], [['Salle de bain, modèle Compacte 10'], ['Cuisine, modèle En L 3,']])
-  await p.click('text=Modifier'); await p.click('text=Effacer les surfaces, nouveau projet'); assert.equal(await input.nth(0).inputValue(), '')
+  await p.click('text=Modifier'); await Promise.all([p.waitForEvent('load'), p.click('text=Nouveau client, tout effacer')]); await settled(p)
+  assert.equal(await p.locator('[aria-label="Annuler le dernier changement"]').count(), 0, 'the choices of the last customer cannot be taken back'); assert.deepEqual(await p.evaluate(() => ['surfaces', 'projet'].map(k => localStorage.getItem(k)).filter(Boolean)), [])
+  await p.click('text=Voir mon choix'); assert.equal(await input.nth(0).inputValue(), '')
   await p.click('text=Montrer au vendeur'); assert.notEqual(await p.innerText('.project b'), kitchen, 'the next customer has a fresh project')
   // HouijiStore from before the packs: no total rather than one that the counter would not keep.
-  const { pack: _, ...old } = wall; await send({ tiles: [old] }); await p.reload(); await settled(p); await p.click('text=Terminer'); await input.nth(0).fill('10'); assert.equal(await p.locator('.total b').count(), 0)
+  const { pack: _, ...old } = wall; await send({ tiles: [old] }); await p.reload(); await settled(p); await p.click('text=Voir mon choix'); await input.nth(0).fill('10'); assert.equal(await p.locator('.total b').count(), 0)
   await send()
 })
 
@@ -227,7 +229,7 @@ test('a label or a link of a tile that is gone never shows another one', async (
   assert.match(await open('carreau=ANCIEN&article=31'), /Renommé/, 'its reference changed, the label still finds it')
   assert.match(await open('carreau=ANCIEN&article=29'), /Réf\. ANCIEN\s*Plus disponible/, 'its reference was given to another tile')
   await p.waitForSelector('[role=alert]:has-text("La référence ANCIEN n’est plus disponible")'); await p.reload(); await settled(p); assert.match(await p.innerText('.current'), /Plus disponible/)
-  await p.click('text=Terminer'); assert.match(await p.innerText('.lines'), /réf\. ANCIEN[\s\S]*Plus disponible/); assert.ok(await p.locator('text=Montrer au vendeur').isDisabled()); await p.click('[aria-label="Fermer"]')
+  await p.click('text=Voir mon choix'); assert.match(await p.innerText('.lines'), /réf\. ANCIEN[\s\S]*Plus disponible/); assert.ok(await p.locator('text=Montrer au vendeur').isDisabled()); await p.click('[aria-label="Fermer"]')
   await p.click('.tile:has-text("Autre")'); assert.match(await p.innerText('.current'), /Autre/); assert.equal(await p.locator('.note.bad').count(), 0)
   assert.match(await open('p=salon-villa&mur2=PARTI~0~0'), /Réf\. PARTI/, 'an old link')
   // A piece of a model that is gone: the wall is not counted as if it were whole.
@@ -249,7 +251,7 @@ test('a showroom that is away asks to try again and never shows invented tiles',
 test('a phone without 3D still chooses, counts and shares', async () => {
   const p = await phone(); await p.addInitScript(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, t: string, ...a: unknown[]) { return /webgl/.test(t) ? null : (get as Function).call(this, t, ...a) } as typeof get })
   await p.goto(`${URL}#q=${SIGN}`); await settled(p); await p.waitForSelector('text=Ce téléphone n’affiche pas la 3D'); assert.equal(await p.locator('text=Glissez pour tourner').count(), 0); assert.equal(await p.locator('.view canvas').count(), 0)
-  await p.click('.rooms >> text="Salon"'); await settled(p); await p.waitForSelector('.flat'); await p.click('text=Terminer'); await p.locator('.lines input').first().fill('10'); assert.match(await p.innerText('.lines'), /275 pièces/)
+  await p.click('.rooms >> text="Salon"'); await settled(p); await p.waitForSelector('.flat'); await p.click('text=Voir mon choix'); await p.locator('.lines input').first().fill('10'); assert.match(await p.innerText('.lines'), /275 pièces/)
   assert.equal(await p.locator('text=Garder l’image').count(), 0); await p.click('text=Montrer au vendeur'); await p.waitForSelector('.project')
 })
 
@@ -257,6 +259,22 @@ test('the files of the page carry their protections', async () => {
   const page = await fetch(URL), script = (await page.text()).match(/assets\/[^"]+\.js/)![0]
   assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'self'.*frame-ancestors 'none'/); assert.equal(page.headers.get('x-content-type-options'), 'nosniff')
   assert.match((await fetch(URL + script)).headers.get('cache-control') ?? '', /immutable/)
+})
+
+test('the room stays in sight on a small phone and on one held sideways', async () => {
+  await send({ tiles: Array.from({ length: 12 }, (_, i) => ({ ...red, id: String(i + 1), ref: `R-${i}`, name: `Faïence brillante bleu profond ${i}`, image: hashOf(photo) })) })
+  for (const [width, height, share] of [[667, 375, 1], [844, 390, 1], [320, 568, .4], [390, 844, .5]] as const) {
+    const p = await (await browser.newContext({ ...devices['iPhone 13'], viewport: { width, height }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 })).newPage()
+    await p.goto(`${URL}#q=${SIGN}`); await settled(p); await p.locator('.every').waitFor(); await p.waitForTimeout(500)
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/client-${width}.png` })
+    const box = async (s: string) => (await p.locator(s).first().boundingBox())!, name = `${width} × ${height}`, view = await box('.view')
+    assert.ok(view.height >= height * share, `${name}: the room has ${view.height} px`)
+    const note = await box('.note'), over = await box('.over'); assert.ok(note.y >= over.y + over.height, `${name}: the advice covers the rooms`)
+    const every = await box('.every'), first = await box('.strip .tile'); assert.ok(every.x + every.width <= first.x || every.y + every.height <= first.y, `${name}: the search covers a tile`)
+    assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, name); assert.ok((await box('.bar .primary')).height >= 44)
+    assert.equal(await p.locator('.current b').evaluate(b => b.scrollHeight - b.clientHeight), 0, `${name}: the name of the tile is cut`)
+    await p.context().close()
+  }
 })
 
 test('every model of every room opens and fits the phone', async () => {

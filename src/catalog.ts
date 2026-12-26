@@ -52,9 +52,8 @@ export function readAreas(): Areas {
 }
 export const keepAreas = (m2: Areas) => keep('surfaces', JSON.stringify({ at: Date.now(), m2 }))
 
-/** For the next customer on a shared phone: nothing of the previous one is changed, on the site or at the counter. */
-export const forgetProjects = () => keep('projet', '')
-export const hasProjects = () => !!kept('projet')
+/** For the next customer on a shared phone. What the last one gave to the shop does not change, on the site or at the counter. */
+export const forgetCustomer = () => { keep('projet', ''); keep('surfaces', '') }
 
 /** Saves the project and returns its code. The same phone keeps one code for each room (`place`), so a kitchen never replaces the bathroom that a seller already quoted. */
 export async function saveProject(project: Project, place: string): Promise<string> {
