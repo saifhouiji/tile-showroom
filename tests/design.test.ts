@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import examples from '../src/examples.json' with { type: 'json' }
-import { findTiles, fromHash, quantity, partsOf, roomName, SECTIONS, toHash, type Design } from '../src/design.ts'
+import { findTiles, fromHash, order, quantity, readArea, tileOf, partsOf, roomName, SECTIONS, toHash, type Design } from '../src/design.ts'
 import { checkProject, PICTURE_MAX } from '../src/project.ts'
 import { checkAccess, checkShop, checkTile, type Tile } from '../src/tiles.ts'
 
@@ -30,11 +30,36 @@ test('a damaged or foreign link is ignored', () => {
 })
 
 test('quantities round up to whole pieces, with the allowance for cuts', () => {
-  const t = { w: 60, h: 60, price: 45.5 }
+  const t = { w: 60, h: 60 }
   const q = quantity(10, t, 'droite')
-  assert.equal(q.pieces, 31); assert.ok(Math.abs(q.m2 - 11.16) < 1e-9); assert.ok(Math.abs(q.price! - 507.78) < 1e-6)
+  assert.equal(q.pieces, 31); assert.ok(Math.abs(q.m2 - 11.16) < 1e-9)
   assert.equal(quantity(10, t, 'diagonale').pieces, 32)
-  assert.equal(quantity(3.6, { ...t, price: null }, 'droite').price, null)
+})
+
+test('the phone sells like the counter: whole boxes, single tiles or exact m²', () => {
+  // The same cases are in tests/showroom.test.ts of HouijiStore. Change both.
+  const t = { w: 20, h: 30 }, box = { unit: 'boîte', pieces: 25, price: 48 }
+  assert.deepEqual(order(quantity(10, t, 'droite').pieces, { ...t, pack: box }), { count: 8, pieces: 200, m2: 12, price: 384 })
+  assert.equal(order(184, { ...t, pack: { ...box, price: 45.5 } })!.price, 364, 'a special price of the box')
+  assert.deepEqual(order(184, { ...t, pack: { unit: 'pièce', pieces: 1, price: 1.925 } }), { count: 184, pieces: 184, m2: 11.04, price: 354.2 })
+  assert.deepEqual(order(184, { ...t, pack: { unit: 'm²', pieces: null, price: 32 } }), { count: 11.04, pieces: 184, m2: 11.04, price: 353.28 })
+  assert.equal(order(184, { ...t, pack: { ...box, price: null } })!.price, null)
+  assert.equal(order(184, t), null, 'an older HouijiStore does not say how it sells: no total rather than a wrong one')
+})
+
+test('an area left empty is not an area of zero', () => {
+  assert.deepEqual(['', ' ', '0', '12,5', '10 m²', '10m2', '1,2345'].map(s => readArea(s).m2), [null, null, 0, 12.5, 10, 10, 1.235])
+  for (const bad of ['abc', '-3', '1,2,3', '99999', '0,001', '.']) assert.deepEqual(readArea(bad), { m2: null, bad: true }, bad)
+})
+
+test('a choice follows its article, never its reference', () => {
+  const list = [{ id: '7', ref: 'NOUVEAU' }, { id: '8', ref: 'ANCIEN' }] as Tile[]
+  assert.equal(tileOf(list, { ref: 'ANCIEN', id: '7' })!.id, '7', 'renamed')
+  assert.equal(tileOf(list, { ref: 'ANCIEN', id: '3' }), undefined, 'retired, and its reference given to another tile')
+  assert.equal(tileOf(list, { ref: 'ancien' })!.id, '8', 'a link made before the ids'); assert.equal(tileOf(list, null), undefined)
+  const d: Design = { room: 'cuisine-en-l', sol: { ref: 'S 1', id: '12', laying: 'droite', joint: 0 }, mur: null, mur2: { ref: 'W', id: 'W', laying: 'droite', joint: 0 }, height: 1, paint: 0, meubles: null }
+  assert.match(toHash(d), /&i=12~~&/); assert.deepEqual([fromHash(toHash(d)).sol, fromHash(toHash(d)).mur2], [d.sol, { ref: 'W', laying: 'droite', joint: 0 }])
+  assert.deepEqual(fromHash('#carreau=A%201&article=12'), { tile: 'A 1', tileId: '12' })
 })
 
 test('a tile is checked before it is published', () => {
@@ -42,6 +67,9 @@ test('a tile is checked before it is published', () => {
   assert.deepEqual(checkTile({ ...ok, cost: 12, stock: 40 }), { ...ok, ref: 'R-1' }, 'nothing else goes through')
   for (const bad of [{ ref: '' }, { ref: 'a\nb' }, { ref: 'x'.repeat(41) }, { name: '' }, { w: 0 }, { h: 'x' }, { use: 'toit' }, { price: -1 }, { h: 30 }]) assert.equal(typeof checkTile({ ...ok, ...bad }), 'string', JSON.stringify(bad))
   assert.equal(typeof checkTile(null), 'string')
+  const pack = { unit: 'boîte', pieces: 25, price: 48 }
+  assert.deepEqual(checkTile({ ...ok, pack: { ...pack, cost: 3 } }), { ...ok, ref: 'R-1', pack })
+  for (const bad of [{ unit: '' }, { pieces: 0 }, { pieces: 2.5 }, { price: -1 }]) assert.deepEqual(checkTile({ ...ok, pack: { ...pack, ...bad } }), { ...ok, ref: 'R-1' }, 'only the pack is dropped')
 })
 
 test('a Tunisian number gets its country code', () => {

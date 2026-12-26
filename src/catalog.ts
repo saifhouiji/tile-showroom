@@ -17,8 +17,9 @@ const EXAMPLES: Tile[] = (examples as TileData[]).map((t, i) => ({ ...t, id: t.r
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let r: Response
   try { r = await fetch(`api/${path}`, { method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }) } catch { throw new ApiError(0, 'Pas de connexion. Réessayez.') }
-  if (!r.headers.get('content-type')?.includes('json')) throw new ApiError(404, 'Pas de serveur.')
-  const v = await r.json() as T & { error?: string }
+  // A page of the host or of a Wi-Fi portal instead of an answer: the showroom is away, which says nothing about the shop's tiles.
+  const v = r.headers.get('content-type')?.includes('json') ? await r.json().catch(() => null) as T & { error?: string } | null : null
+  if (!v) throw new ApiError(502, 'Le showroom ne répond pas. Réessayez dans un instant.')
   if (!r.ok) throw new ApiError(r.status, v.error ?? 'Erreur')
   return v
 }
@@ -39,15 +40,28 @@ export async function enter(code: string) {
 
 export async function getCatalog(): Promise<Catalog> {
   const shop = { name: '', whatsapp: '', logo: '' }, demo = { tiles: EXAMPLES, shop, connected: false }
-  if (import.meta.env.MODE === 'essai') return demo   // a preview build, published without a server
-  try { const c = await call<Catalog>('catalogue'); return c.connected ? c : demo } catch (e) { if (e instanceof ApiError && e.status === 404) return demo; throw e }
+  if (import.meta.env.MODE === 'essai' || import.meta.env.DEV) return demo   // built or served without a server, on purpose
+  // Only the server can say that no shop is joined yet. A failure never turns into invented tiles.
+  const c = await call<Catalog>('catalogue'); return c.connected ? c : demo
 }
 
-/** Saves the project and returns its code. The same phone keeps the same code when it changes its choice. */
-export async function saveProject(project: Project): Promise<string> {
-  let old: { code: string; secret: string } | null = null
-  try { old = JSON.parse(kept('projet') || 'null') } catch { /* a damaged note only means a new code */ }
+/** The areas a customer typed, by room and surface. They stay on the phone, for a month after the last change. */
+export type Areas = Record<string, string>
+export function readAreas(): Areas {
+  try { const v = JSON.parse(kept('surfaces') || 'null') as { at: number; m2: Areas } | null; return v && Date.now() - v.at < 30 * 24 * 3600_000 ? v.m2 : {} } catch { return {} }
+}
+export const keepAreas = (m2: Areas) => keep('surfaces', JSON.stringify({ at: Date.now(), m2 }))
+
+/** For the next customer on a shared phone: nothing of the previous one is changed, on the site or at the counter. */
+export const forgetProjects = () => keep('projet', '')
+export const hasProjects = () => !!kept('projet')
+
+/** Saves the project and returns its code. The same phone keeps one code for each room (`place`), so a kitchen never replaces the bathroom that a seller already quoted. */
+export async function saveProject(project: Project, place: string): Promise<string> {
+  let codes: Record<string, { code: string; secret: string }> = {}
+  try { const v = JSON.parse(kept('projet') || '{}'); if (v && typeof v === 'object' && !('code' in v)) codes = v } catch { /* a damaged note only means a new code */ }
+  const old = codes[place]
   if (old) try { return (await call<{ code: string }>(`projects/${old.code}`, 'PUT', { ...project, secret: old.secret })).code } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }
   const made = await call<{ code: string; secret: string }>('projects', 'POST', project)
-  keep('projet', JSON.stringify(made)); return made.code
+  keep('projet', JSON.stringify({ ...codes, [place]: made })); return made.code
 }

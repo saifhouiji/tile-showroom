@@ -116,6 +116,8 @@ async function rackwell(req: Request, env: Env, path: string): Promise<Response>
   return fail(404, 'Adresse inconnue.')
 }
 
+const rules = async (env: Env) => env.DB.prepare("SELECT value FROM state WHERE key = 'access'").first<string>('value')
+
 async function api(req: Request, env: Env, url: URL): Promise<Response> {
   const path = url.pathname.slice(5), m = req.method, key = env.RACKWELL_KEY ?? '', ready = key.length >= 32
   if (path.startsWith('rackwell/')) {
@@ -130,7 +132,10 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     return r ? new Response(new Uint8Array(r.bytes), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } }) : fail(404, 'Image introuvable.')
   }
 
-  const stored = ready ? await env.DB.prepare("SELECT value FROM state WHERE key = 'access'").first<string>('value') : null
+  // Without a key there may be no database either (the preview of a pull request) or no table yet.
+  const stored = await (ready ? rules(env) : rules(env).catch(() => null))
+  // The shop was joined and its key is gone: a fault to repair, not a reason to show invented tiles as if they were for sale.
+  if (stored && !ready) return fail(503, 'Le showroom est indisponible pour le moment. Demandez au vendeur.')
   // Before HouijiStore sent anything, the page shows its invented tiles to whoever opens it.
   if (!stored) return m === 'GET' && path === 'catalogue' ? json({ tiles: [], shop: { name: '', whatsapp: '', logo: '' }, connected: false }) : fail(503, 'Le showroom n’est pas encore relié au magasin.')
   const access = JSON.parse(stored) as Access

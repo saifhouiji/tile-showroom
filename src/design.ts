@@ -3,7 +3,8 @@ import type { Tile } from './tiles.ts'
 import { splitIn, splitOut, type Split } from './split.ts'
 import type { Laying, Room, Zone } from './viewer.ts'
 
-export interface Choice { ref: string; laying: Laying; joint: number; split?: Split }
+/** `id` is the article in HouijiStore. It finds the tile again after its reference changed; links made before it existed have the reference alone. */
+export interface Choice { ref: string; id?: string; laying: Laying; joint: number; split?: Split }
 /** Fittings of the kitchens and bathrooms, as indexes into FRONTS (lower and upper cupboards) and WORKTOPS. */
 export interface Fittings { bas: number; haut: number; plan: number }
 export interface Design { room: string; sol: Choice | null; mur: Choice | null; mur2: Choice | null; height: number; paint: number; meubles: Fittings | null }
@@ -72,35 +73,57 @@ function choiceIn(s: string | undefined): Choice | null {
   return name ? { ref: name, laying: LAYINGS[Number(lay)]?.id ?? 'droite', joint: JOINTS[Number(joint)] ? Number(joint) : 0, ...(split ? { split } : {}) } : null
 }
 
+/** The tile of a choice, or nothing when the shop no longer shows it. The id wins: its reference may have been given to another tile since. */
+export const tileOf = (tiles: Tile[], c: { ref: string; id?: string | undefined } | null | undefined): Tile | undefined =>
+  !c ? undefined : c.id ? tiles.find(t => t.id === c.id) : tiles.find(t => t.ref.toLowerCase() === c.ref.toLowerCase())
+
+const PLACES: Zone[] = ['sol', 'mur', 'mur2'], ID = /^[\w-]{1,40}$/
 export function toHash(d: Design): string {
   const z = (['sol', 'mur', 'mur2'] as Zone[]).flatMap(k => { const c = d[k]; return c ? [`${k}=${choiceOut(c)}`] : [] })
-  return `#${[`p=${d.room}`, ...z, `h=${d.height}`, `c=${d.paint}`, ...(d.meubles ? [`m=${d.meubles.bas}.${d.meubles.haut}.${d.meubles.plan}`] : [])].join('&')}`
+  const ids = PLACES.map(k => { const c = d[k]; return c?.id && c.id !== c.ref ? c.id : '' })
+  return `#${[`p=${d.room}`, ...z, ...(ids.some(Boolean) ? [`i=${ids.join('~')}`] : []), `h=${d.height}`, `c=${d.paint}`, ...(d.meubles ? [`m=${d.meubles.bas}.${d.meubles.haut}.${d.meubles.plan}`] : [])].join('&')}`
 }
 
-export function fromHash(hash: string): Partial<Design> & { tile?: string } {
+/** `tile` and `tileId` come from the label of one tile. */
+export function fromHash(hash: string): Partial<Design> & { tile?: string; tileId?: string } {
   const q = new Map(hash.replace(/^#/, '').split('&').map(p => { const i = p.indexOf('='); return [p.slice(0, i), p.slice(i + 1)] as [string, string] }))
-  const out: Partial<Design> & { tile?: string } = {}
+  const out: Partial<Design> & { tile?: string; tileId?: string } = {}, ids = (q.get('i') ?? '').split('~')
   const p = q.get('p'); if (p && SECTIONS.some(s => s.models.some(m => m.id === p))) out.room = p
-  for (const z of ['sol', 'mur', 'mur2'] as Zone[]) { const c = choiceIn(q.get(z)); if (c) out[z] = c }
+  PLACES.forEach((z, i) => { const c = choiceIn(q.get(z)); if (c) out[z] = ID.test(ids[i] ?? '') ? { ...c, id: ids[i]! } : c })
   const h = Number(q.get('h')); if (q.has('h') && [0, 1, 2].includes(h)) out.height = h
   const c = Number(q.get('c')); if (q.has('c') && PAINTS[c]) out.paint = c
   const [bas, haut, plan] = (q.get('m') ?? '').split('.').map(Number)
   if (FRONTS[bas!] && FRONTS[haut!] && WORKTOPS[plan!]) out.meubles = { bas: bas!, haut: haut!, plan: plan! }
   const t = q.get('carreau'); if (t) try { out.tile = decodeURIComponent(t) } catch { /* a damaged link opens the plain room */ }
+  const a = q.get('article'); if (a && ID.test(a)) out.tileId = a
   return out
 }
 
 export const jointMm = (t: Pick<Tile, 'w' | 'h'>) => Math.max(t.w, t.h) >= 45 ? 2 : 3
-export const defaultChoice = (t: Tile): Choice => ({ ref: t.ref, laying: 'droite', joint: 0 })
+export const defaultChoice = (t: Tile): Choice => ({ ref: t.ref, id: t.id, laying: 'droite', joint: 0 })
 
 /** The usual allowance for cuts. */
 export const wasteOf = (laying: Laying) => laying === 'diagonale' ? 0.15 : 0.1
-/** Pieces and area to order: the bare area, plus the allowance for cuts. HouijiStore counts in the same way (shared/showroom.ts there). */
-export function quantity(area: number, t: Pick<Tile, 'w' | 'h' | 'price'>, laying: Laying) {
+/** Tiles needed for a surface: the bare area, plus the allowance for cuts. HouijiStore counts in the same way (shared/showroom.ts there). */
+export function quantity(area: number, t: Pick<Tile, 'w' | 'h'>, laying: Laying) {
   const waste = wasteOf(laying)
   const pieces = Math.ceil(area * (1 + waste) / (t.w * t.h / 10000) - 1e-9)
-  const m2 = pieces * t.w * t.h / 10000
-  return { pieces, m2, waste, price: t.price === null ? null : m2 * t.price }
+  return { pieces, m2: pieces * t.w * t.h / 10000, waste }
+}
+/** What the shop sells for a number of tiles, or null when it did not say how. Whole boxes when there is a box. The same rule as `saleOf` in HouijiStore, in thousandths and millimes. */
+export function order(pieces: number, t: Pick<Tile, 'w' | 'h' | 'pack'>) {
+  const p = t.pack; if (!p) return null
+  const w = Math.round(t.w * 10), h = Math.round(t.h * 10), milli = p.price === null ? null : Math.round(p.price * 1000)
+  if (p.pieces === null) { const qty = Math.ceil(pieces * w * h / 1000); return { count: qty / 1000, pieces, m2: qty / 1000, price: milli === null ? null : Math.round(qty * milli / 1000) / 1000 } }
+  const count = Math.ceil(pieces / p.pieces), given = count * p.pieces
+  return { count, pieces: given, m2: given * w * h / 1e6, price: milli === null ? null : count * milli / 1000 }
+}
+
+/** An area as typed. `m2` is null when nothing usable is written, and 0 is a real answer: nothing to lay there. */
+export function readArea(text: string): { m2: number | null; bad: boolean } {
+  const s = text.replace(/\s|m[²2]?\s*$/gi, '').replace(',', '.'); if (!s) return { m2: null, bad: false }
+  const v = /^\d*\.?\d*$/.test(s) ? Math.round(Number(s) * 1000) / 1000 : NaN
+  return v === 0 || (v >= .01 && v <= 10000) ? { m2: v, bad: false } : { m2: null, bad: true }
 }
 
 export const size = (t: Pick<Tile, 'w' | 'h'>) => `${String(t.w).replace('.', ',')} × ${String(t.h).replace('.', ',')} cm`
@@ -111,4 +134,4 @@ export function findTiles(list: Tile[], text: string): Tile[] {
   return list.filter(t => { const all = flat(`${t.name} ${t.ref} ${t.w}x${t.h}`); return words.every(w => all.includes(w)) })
 }
 export const money = (v: number) => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`
-export const metres = (v: number) => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m²`
+export const metres = (v: number) => `${v.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} m²`
