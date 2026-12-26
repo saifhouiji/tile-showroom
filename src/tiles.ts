@@ -1,4 +1,4 @@
-// What a tile is, shared by the page and the server. Rackwell sends them; docs/rackwell.md describes the exchange.
+// What a tile is, shared by the page and the server. HouijiStore sends them; docs/rackwell.md describes the exchange.
 import type { Finish, Motif } from './viewer.ts'
 
 export type Role = 'f' | 'd' | 'l'
@@ -55,7 +55,7 @@ export function checkShop(v: unknown): Shop | string {
 }
 
 /** Who may enter: nobody while closed, otherwise people who scanned a sign that is still active. */
-export interface Access { open: boolean; hours: number; signs: string[]; /** Customers may leave a project for the seller. Off unless Rackwell says so. */ projects: boolean }
+export interface Access { open: boolean; hours: number; signs: string[]; /** Customers may leave a project for the seller. Off unless HouijiStore says so. */ projects: boolean }
 export const SIGN = /^[A-Z2-9]{8}$/
 export function checkAccess(v: unknown): Access | string {
   const t = (v ?? {}) as Record<string, unknown>, hours = Number(t.hours)

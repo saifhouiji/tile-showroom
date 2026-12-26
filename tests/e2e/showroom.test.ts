@@ -1,4 +1,4 @@
-// Runs the built site on Cloudflare's local runtime. The test plays Rackwell, which sends tiles, then a customer on a phone.
+// Runs the built site on Cloudflare's local runtime. The test plays HouijiStore, which sends tiles, then a customer on a phone.
 // Needs `npm run build` first.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
@@ -26,7 +26,7 @@ after(async () => { await browser?.close(); server?.kill(); await new Promise(r 
 
 async function phone(): Promise<Page> {
   const p = await (await browser.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1 })).newPage()
-  p.on('pageerror', e => errors.push(e.message)); return p
+  p.setDefaultTimeout(15_000); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (/Content Security Policy/.test(m.text())) errors.push(m.text()) }); return p
 }
 const settled = (p: Page) => p.waitForFunction(() => !document.body.innerText.includes('Chargement'))
 /** Average colour of a part of the 3D view, given as shares of its width and height. */
@@ -40,7 +40,7 @@ const colour = async (p: Page, x: number, y: number) => {
   }, [png, x, y] as const)
 }
 
-/** A call from Rackwell. */
+/** A call from HouijiStore. */
 const rackwell = async (path: string, method = 'GET', body?: unknown, key = KEY) => {
   const r = await fetch(`${URL}api/rackwell/${path}`, { method, headers: { authorization: `Bearer ${key}` }, ...(body === undefined ? {} : { body: body instanceof Uint8Array ? body as Uint8Array<ArrayBuffer> : JSON.stringify(body) }) })
   return { status: r.status, body: await r.json() as Record<string, any> }
@@ -54,14 +54,14 @@ const from = { origin: URL.slice(0, -1) }
 /** What a customer's browser does, without the browser. */
 const enter = async (code = SIGN) => { const r = await fetch(`${URL}api/visit`, { method: 'POST', headers: from, body: JSON.stringify({ code }) }); return { status: r.status, cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '' } }
 
-test('without Rackwell, visitors see example tiles and nothing to hand to a seller', async () => {
+test('without HouijiStore, visitors see example tiles and nothing to hand to a seller', async () => {
   const p = await phone(); await p.goto(`${URL}#q=${SIGN}`); await settled(p)
   await p.waitForSelector('text=Carreaux d’exemple'); await p.click('text=Terminer'); await p.waitForSelector('text=Votre choix')
   assert.equal(await p.locator('text=Montrer au vendeur').count(), 0)
   photo = Uint8Array.from(Buffer.from(await p.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!; g.fillStyle = '#b02a20'; g.fillRect(0, 0, 256, 256); return c.toDataURL('image/jpeg', .9).split(',')[1]! }), 'base64'))
 })
 
-test('only the key of Rackwell changes the catalogue', async () => {
+test('only the key of HouijiStore changes the catalogue', async () => {
   for (const [path, method] of [['state', 'GET'], ['catalogue', 'PUT'], ['images/missing', 'POST'], [`images/${'a'.repeat(64)}`, 'PUT'], ['projects/PRJABCDEFGH', 'GET']] as const) assert.equal((await rackwell(path, method, method === 'GET' ? undefined : {}, 'x'.repeat(40))).status, 401, path)
   assert.equal((await fetch(`${URL}api/rackwell/state`)).status, 401)
   assert.equal((await rackwell('state')).body.showroom, 1)
@@ -118,7 +118,7 @@ test('without projects, the default, the customer shares the choice but nothing 
 test('from the code on a tile to the code shown to the seller', async () => {
   const customer = await phone()
   await customer.goto(`${URL}#q=${SIGN}&carreau=${encodeURIComponent('r 1/a')}`); await settled(customer)
-  assert.match(await customer.innerText('.current'), /Rouge[\s\S]*en stock/); assert.doesNotMatch(customer.url(), /q=/)
+  assert.match(await customer.innerText('.current'), /Rouge[\s\S]*En stock/); assert.doesNotMatch(customer.url(), /q=/)
   await customer.waitForSelector('.brand >> text=Magasin Essai')
   const [r, g, b] = await colour(customer, .5, .5) as [number, number, number]
   assert.ok(r > g * 1.5 && r > b * 1.5, `the wall is red: ${[r, g, b]}`)
@@ -147,14 +147,18 @@ test('the customer composes a wall from clair and foncé, and the seller gets ea
   const p = await phone(); await p.goto(`${URL}#q=${SIGN}&p=salle-de-bain-douche&mur2=${encodeURIComponent('R 1/a')}~0~0&h=2`); await settled(p)
   assert.equal(await p.locator('.strip .tile:has-text("Rouge")').count(), 1, 'the model is one choice')
   await p.click('.tile:has-text("Rouge")'); await p.click('.layout:has-text("Moitié")'); await p.waitForURL(/mur2=R%201%2Fa~0~0~200/)
-  await p.click('text=Carreau par carreau'); await p.click('.mesh > div:nth-child(2) .cells button:nth-child(3)'); await p.waitForURL(/~200~[^&]*ccfc/)
+  await p.click('text=Carreau par carreau')
+  // One touch changes one tile, and nothing repeats until the customer asks.
+  const view = (await p.locator('.view canvas').boundingBox())!; await p.mouse.click(view.x + view.width * .5, view.y + view.height * .25); await p.waitForURL(/~200~~\d+\.\d+\.-?\d+[cf]$|~200~~\d+\.\d+\.-?\d+[cf]&/)
+  await p.click('[aria-label="Annuler le dernier changement"]'); await p.waitForFunction(() => !location.href.includes('~200~')); await p.click('[aria-label="Rétablir"]'); await p.waitForURL(/~200~~/)
+  await p.click('text="Recommencer"'); await p.click('text="1 sur 4"'); await p.click('.mesh > div:nth-child(2) .cells button:nth-child(3)'); await p.waitForURL(/~200~[^&]*ccfc/)
   const before = p.url(), box = (await p.locator('.view canvas').boundingBox())!; await p.click('[aria-label="Pièce à poser"] >> text="Clair"'); await p.mouse.click(box.x + box.width * .4, box.y + box.height * .5); await p.waitForFunction(u => location.href !== u, before)
   await p.click('text="Terminé"'); await p.click('text="Terminer"'); await p.locator('.lines input').first().fill('10')
   const message = decodeURIComponent((await p.getAttribute('a[href*="wa.me"]', 'href'))!), n = [...message.matchAll(/Douche : Rouge.*?, (\d+) pièces/g)].map(m => Number(m[1]))
   assert.equal(n.length, 2, message); assert.ok(n[0]! + n[1]! >= 275 && n[0]! + n[1]! <= 276, message)
   await p.click('text=Montrer au vendeur'); const { body } = await rackwell(`projects/${await p.innerText('.project b')}`), { m2, lines } = body.rooms[0].surfaces[0] as { m2: number; lines: { article: string; share: number; waste: number }[] }
   assert.deepEqual(lines.map(l => l.article), ['7', '9'])
-  assert.deepEqual(lines.map(l => Math.ceil(m2 * l.share * (1 + l.waste) / .04 - 1e-9)), n, 'Rackwell finds the same quantities')
+  assert.deepEqual(lines.map(l => Math.ceil(m2 * l.share * (1 + l.waste) / .04 - 1e-9)), n, 'HouijiStore finds the same quantities')
 })
 
 test('chosen tiles stay when the customer compares models of the same room', async () => {
@@ -177,6 +181,23 @@ test('the customer changes the colours of the kitchen, and they follow to anothe
   assert.equal(await p.locator('text="Meubles hauts"').count(), 0, 'this kitchen has no upper cupboards')
   await p.click('text=Terminer'); const message = decodeURIComponent((await p.getAttribute('a[href*="wa.me"]', 'href'))!)
   assert.match(message, /Meubles bas : Bordeaux\n• Plan de travail : Marbre blanc/); assert.match(message, /m=10\.0\.2/)
+})
+
+test('the controls step aside, and a long catalogue can be searched', async () => {
+  const p = await phone(); await p.goto(`${URL}#q=${SIGN}`); await settled(p)
+  await p.click('[aria-label="Voir la pièce en entier"]'); assert.equal(await p.locator('.panel, .over').count(), 0)
+  const box = (await p.locator('.view canvas').boundingBox())!; assert.ok(box.height > 600, 'the room fills the screen')
+  await p.click('[aria-label="Afficher les carreaux"]'); await p.waitForSelector('.panel')
+  await send({ tiles: Array.from({ length: 30 }, (_, i) => ({ ...red, id: `t${i}`, ref: `T-${i}`, name: `Carreau ${i}`, w: i < 10 ? 20 : 30, h: i < 10 ? 20 : 30, image: hashOf(photo) })) })
+  await p.reload(); await settled(p); await p.click('.every'); await p.getByLabel('Chercher un carreau').fill('t-2'); await p.click('.sheet >> text="30 × 30 cm" >> nth=0')
+  assert.equal(await p.locator('.grid .tile').count(), 10); await p.click('.grid .tile:has-text("Carreau 27")'); await p.waitForURL(/T-27/); assert.equal(await p.locator('.sheet').count(), 0)
+  await send()
+})
+
+test('the files of the page carry their protections', async () => {
+  const page = await fetch(URL), script = (await page.text()).match(/assets\/[^"]+\.js/)![0]
+  assert.match(page.headers.get('content-security-policy') ?? '', /default-src 'self'.*frame-ancestors 'none'/); assert.equal(page.headers.get('x-content-type-options'), 'nosniff')
+  assert.match((await fetch(URL + script)).headers.get('cache-control') ?? '', /immutable/)
 })
 
 test('every model of every room opens and fits the phone', async () => {

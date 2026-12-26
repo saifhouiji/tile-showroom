@@ -1,4 +1,4 @@
-// What a customer hands to the seller. It holds choices and surfaces, never a price: Rackwell works out quantities and prices itself.
+// What a customer hands to the seller. It holds choices and surfaces, never a price: HouijiStore works out quantities and prices itself.
 
 /** One article of a surface: its share of the area, and what to add for cuts (0.1 is 10 %). */
 export interface ProjectLine { article: string; share: number; waste: number }

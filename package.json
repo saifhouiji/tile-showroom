@@ -10,9 +10,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "start": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev",
-    "db:migrations:apply": "wrangler d1 migrations apply DB --remote",
-    "deploy": "npm run db:migrations:apply && wrangler deploy",
+    "prepare": "npm run build",
+    "start": "wrangler d1 migrations apply DB --local && wrangler dev",
+    "deploy": "wrangler deploy && wrangler d1 migrations apply DB --remote",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings",
     "test": "node --test \"tests/*.test.ts\"",
@@ -22,10 +22,10 @@
   "cloudflare": {
     "bindings": {
       "RACKWELL_KEY": {
-        "description": "La clé affichée dans Rackwell, menu Showroom, Relier le showroom. Copiez-la ici en entier."
+        "description": "La clé affichée dans HouijiStore, menu Showroom, Relier le showroom. Copiez-la ici en entier."
       },
       "DB": {
-        "description": "Le catalogue envoyé par Rackwell et les projets des clients."
+        "description": "Le catalogue envoyé par HouijiStore et les projets des clients."
       }
     }
   },
