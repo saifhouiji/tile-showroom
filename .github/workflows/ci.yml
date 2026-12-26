@@ -20,7 +20,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      # Builds the page and checks what Cloudflare would get, without sending it.
+      - run: npx wrangler deploy --dry-run
       - run: npx playwright install --only-shell chromium
       - run: npm run test:e2e
       - run: npm audit --omit=dev --audit-level=high

@@ -45,7 +45,8 @@ export async function getCatalog(): Promise<Catalog> {
 
 /** Saves the project and returns its code. The same phone keeps the same code when it changes its choice. */
 export async function saveProject(project: Project): Promise<string> {
-  const old = JSON.parse(kept('projet') || 'null') as { code: string; secret: string } | null
+  let old: { code: string; secret: string } | null = null
+  try { old = JSON.parse(kept('projet') || 'null') } catch { /* a damaged note only means a new code */ }
   if (old) try { return (await call<{ code: string }>(`projects/${old.code}`, 'PUT', { ...project, secret: old.secret })).code } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }
   const made = await call<{ code: string; secret: string }>('projects', 'POST', project)
   keep('projet', JSON.stringify(made)); return made.code
