@@ -1,8 +1,14 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "showroom-carreaux",
+  // The name of the Worker in the Cloudflare dashboard. A build stops when the two differ.
+  "name": "tile-showroom",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
+  // Runs before every deploy and `wrangler dev` on a PC. Cloudflare's own builds ignore it: there, `npm ci` builds the page (`prepare` in package.json).
+  "build": { "command": "npm run build" },
   "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
-  "d1_databases": [{ "binding": "DB", "database_name": "showroom-carreaux", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }]
+  // Without an id, Wrangler finds the database by its name, or creates it on the first deploy.
+  "d1_databases": [{ "binding": "DB", "database_name": "tile-showroom", "migrations_dir": "migrations" }],
+  // The build of a pull request: no database and no key, so it shows the example tiles and cannot touch the shop's data.
+  "previews": {}
 }

@@ -62,10 +62,11 @@ export const PAINTS = [
 ]
 export const LAYINGS: { id: Laying; name: string }[] = [{ id: 'droite', name: 'Droite' }, { id: 'decalee', name: 'Décalée' }, { id: 'diagonale', name: 'Diagonale' }]
 
-const choiceOut = (c: Choice) => [encodeURIComponent(c.ref), LAYINGS.findIndex(l => l.id === c.laying), c.joint, ...(c.split ? [splitOut(c.split)] : [])].join('~')
+// "~" separates the parts of a choice, and encodeURIComponent leaves it as it is.
+const choiceOut = (c: Choice) => [encodeURIComponent(c.ref).replaceAll('~', '%7E'), LAYINGS.findIndex(l => l.id === c.laying), c.joint, ...(c.split ? [splitOut(c.split)] : [])].join('~')
 function choiceIn(s: string | undefined): Choice | null {
   if (!s) return null
-  const [ref, lay, joint, layout, rows] = s.split('~'), split = splitIn(layout, rows)
+  const [ref, lay, joint, layout, rows, singles] = s.split('~'), split = splitIn(layout, rows, singles)
   let name: string
   try { name = decodeURIComponent(ref!) } catch { return null }
   return name ? { ref: name, laying: LAYINGS[Number(lay)]?.id ?? 'droite', joint: JOINTS[Number(joint)] ? Number(joint) : 0, ...(split ? { split } : {}) } : null
@@ -92,14 +93,22 @@ export function fromHash(hash: string): Partial<Design> & { tile?: string } {
 export const jointMm = (t: Pick<Tile, 'w' | 'h'>) => Math.max(t.w, t.h) >= 45 ? 2 : 3
 export const defaultChoice = (t: Tile): Choice => ({ ref: t.ref, laying: 'droite', joint: 0 })
 
-/** Pieces and area to order: the bare area, plus the usual allowance for cuts. */
+/** The usual allowance for cuts. */
+export const wasteOf = (laying: Laying) => laying === 'diagonale' ? 0.15 : 0.1
+/** Pieces and area to order: the bare area, plus the allowance for cuts. HouijiStore counts in the same way (shared/showroom.ts there). */
 export function quantity(area: number, t: Pick<Tile, 'w' | 'h' | 'price'>, laying: Laying) {
-  const waste = laying === 'diagonale' ? 0.15 : 0.1
+  const waste = wasteOf(laying)
   const pieces = Math.ceil(area * (1 + waste) / (t.w * t.h / 10000) - 1e-9)
   const m2 = pieces * t.w * t.h / 10000
   return { pieces, m2, waste, price: t.price === null ? null : m2 * t.price }
 }
 
 export const size = (t: Pick<Tile, 'w' | 'h'>) => `${String(t.w).replace('.', ',')} × ${String(t.h).replace('.', ',')} cm`
+const flat = (s: string) => s.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase().replace(/(\d)\s*[x×*]\s*(?=\d)/g, '$1x').replaceAll(',', '.')
+/** Tiles whose name, reference or size holds every word, without regard to accents. */
+export function findTiles(list: Tile[], text: string): Tile[] {
+  const words = flat(text).split(/\s+/).filter(Boolean); if (!words.length) return list
+  return list.filter(t => { const all = flat(`${t.name} ${t.ref} ${t.w}x${t.h}`); return words.every(w => all.includes(w)) })
+}
 export const money = (v: number) => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} DT`
 export const metres = (v: number) => `${v.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m²`

@@ -1,81 +1,53 @@
-// Where the tiles come from: the shop's server, or, when the page runs without one, this device only.
+// The customer's side of the server: entering with the code of a sign, reading the catalogue, leaving a project.
 import examples from './examples.json'
-import { checkShop, checkTile, type Shop, type Tile, type TileData } from './tiles.ts'
+import type { Project } from './project.ts'
+import type { Shop, Tile, TileData } from './tiles.ts'
 
-export interface Catalog { tiles: Tile[]; shop: Shop; examples: boolean; local: boolean }
+/** `connected`: the tiles are the shop's own, sent by HouijiStore. Otherwise they are invented examples and nothing can be handed to a seller. */
+export interface Catalog { tiles: Tile[]; shop: Shop; connected: boolean; /** The shop takes projects: a code that the seller scans. */ projects?: boolean }
 
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) { super(message); this.status = status }
 }
 
-let local = false
 // In the examples `of` names a reference, which is also the tile's id.
 const EXAMPLES: Tile[] = (examples as TileData[]).map((t, i) => ({ ...t, id: t.ref, image: `carreaux/${(examples as unknown as { file: string }[])[i]!.file}.webp` }))
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let r: Response
-  try { r = await fetch(`api/${path}`, init) } catch { throw new ApiError(0, 'Pas de connexion. Réessayez.') }
+  try { r = await fetch(`api/${path}`, { method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }) } catch { throw new ApiError(0, 'Pas de connexion. Réessayez.') }
   if (!r.headers.get('content-type')?.includes('json')) throw new ApiError(404, 'Pas de serveur.')
   const v = await r.json() as T & { error?: string }
   if (!r.ok) throw new ApiError(r.status, v.error ?? 'Erreur')
   return v
 }
 
-// ---- without a server: IndexedDB, or memory when the browser refuses it
+// A browser that refuses storage only loses the comfort of keeping the same code.
+const keep = (key: string, value: string) => { try { localStorage.setItem(key, value) } catch { /* see above */ } }
+const kept = (key: string) => { try { return localStorage.getItem(key) } catch { return null } }
 
-type Saved = { tiles: { id: string; data: TileData; image: Blob }[]; shop: Shop }
-let memory: Saved = { tiles: [], shop: { name: '', whatsapp: '', logo: '' } }
-const db = () => new Promise<IDBDatabase>((ok, no) => {
-  const q = indexedDB.open('showroom', 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error)
-})
-async function load(): Promise<Saved> {
-  try { const d = await db(); return await new Promise((ok, no) => { const q = d.transaction('s').objectStore('s').get('all'); q.onsuccess = () => ok((q.result as Saved | undefined) ?? memory); q.onerror = () => no(q.error) }) } catch { return memory }
-}
-async function store(s: Saved) {
-  memory = s
-  try { const d = await db(); await new Promise<void>((ok, no) => { const t = d.transaction('s', 'readwrite'); t.objectStore('s').put(s, 'all'); t.oncomplete = () => ok(); t.onerror = () => no(t.error) }) } catch { /* kept in memory until the page closes */ }
-}
+/** The code of the sign, given again in the links the customer sends, so that they open for the family and the seller. */
+export const signCode = () => kept('entree') ?? ''
 
-const urls = new Map<Blob, string>()
-const urlOf = (b: Blob) => { if (!urls.has(b)) urls.set(b, URL.createObjectURL(b)); return urls.get(b)! }
+/** Scanning a sign opens a visit. The code then leaves the address bar. */
+export async function enter(code: string) {
+  await call('visit', 'POST', { code })
+  if (code !== signCode()) keep('projet', '')
+  keep('entree', code)
+}
 
 export async function getCatalog(): Promise<Catalog> {
-  let tiles: Tile[], shop: Shop
-  try {
-    if (import.meta.env.MODE === 'essai') throw new ApiError(404, '')   // a preview build, published without a server
-    ;({ tiles, shop } = await call<{ tiles: Tile[]; shop: Shop }>('catalogue')); local = false
-  } catch (e) {
-    if (!(e instanceof ApiError) || e.status !== 404) throw e
-    local = true
-    const s = await load(); shop = s.shop; tiles = s.tiles.map(t => ({ ...t.data, id: t.id, image: urlOf(t.image) }))
-  }
-  return { tiles: tiles.length ? tiles : EXAMPLES, shop, examples: !tiles.length, local }
+  const shop = { name: '', whatsapp: '', logo: '' }, demo = { tiles: EXAMPLES, shop, connected: false }
+  if (import.meta.env.MODE === 'essai') return demo   // a preview build, published without a server
+  try { const c = await call<Catalog>('catalogue'); return c.connected ? c : demo } catch (e) { if (e instanceof ApiError && e.status === 404) return demo; throw e }
 }
 
-export const isSignedIn = async () => local || (await call<{ ok: boolean }>('session')).ok
-export const signIn = (password: string) => call('session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password }) })
-export const signOut = () => call('session', { method: 'DELETE' })
-
-export async function saveTile(id: string | null, data: TileData, image: Blob | null) {
-  const t = checkTile(data); if (typeof t === 'string') throw new ApiError(400, t)
-  if (!local) {
-    const f = new FormData(); f.set('data', JSON.stringify(t)); if (image) f.set('image', image)
-    await call(id ? `tiles/${id}` : 'tiles', { method: id ? 'PUT' : 'POST', body: f }); return
-  }
-  const s = await load()
-  if (s.tiles.some(o => o.id !== id && o.data.ref.toLowerCase() === t.ref.toLowerCase())) throw new ApiError(409, 'Cette référence existe déjà.')
-  if (id) await store({ ...s, tiles: s.tiles.map(o => o.id === id ? { id, data: t, image: image ?? o.image } : o) })
-  else await store({ ...s, tiles: [{ id: crypto.randomUUID(), data: t, image: image! }, ...s.tiles] })
-}
-
-export async function deleteTile(id: string) {
-  if (!local) { await call(`tiles/${id}`, { method: 'DELETE' }); return }
-  const s = await load(); await store({ ...s, tiles: s.tiles.filter(t => t.id !== id) })
-}
-
-export async function saveShop(v: Shop) {
-  const shop = checkShop(v); if (typeof shop === 'string') throw new ApiError(400, shop)
-  if (!local) { await call('shop', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(shop) }); return }
-  await store({ ...await load(), shop })
+/** Saves the project and returns its code. The same phone keeps the same code when it changes its choice. */
+export async function saveProject(project: Project): Promise<string> {
+  let old: { code: string; secret: string } | null = null
+  try { old = JSON.parse(kept('projet') || 'null') } catch { /* a damaged note only means a new code */ }
+  if (old) try { return (await call<{ code: string }>(`projects/${old.code}`, 'PUT', { ...project, secret: old.secret })).code } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e }
+  const made = await call<{ code: string; secret: string }>('projects', 'POST', project)
+  keep('projet', JSON.stringify(made)); return made.code
 }

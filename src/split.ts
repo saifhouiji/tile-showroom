@@ -6,8 +6,12 @@ export type Kind = 'c' | 'f' | 'd' | 'l'
 export interface Pieces { c: Tile; f?: Tile; d?: Tile; l?: Tile }
 export const KINDS: { id: Kind; name: string }[] = [{ id: 'c', name: 'Clair' }, { id: 'f', name: 'Foncé' }, { id: 'd', name: 'Décor' }, { id: 'l', name: 'Listel' }]
 
-/** The customer's layout: a ready one, as indexes in the lists below, or `rows` once they have changed a tile. */
-export interface Split { part: number; deco: number; listel: number; rows: string[] | null }
+/** One tile changed in one place: the wall (its index in the room), the row from the bottom, the cell along the wall. */
+export interface Single { wall: number; row: number; cell: number; kind: Exclude<Kind, 'l'> }
+/** The customer's layout: a ready one, as indexes in the lists below, or `rows` once they have changed the pattern.
+ * `singles` are tiles changed on their own, over either of them. They belong to one room. */
+export interface Split { part: number; deco: number; listel: number; rows: string[] | null; singles?: Single[] }
+export const MAX_SINGLES = 24
 export const DARK = [{ name: 'Sans', at: 0 }, { name: '1/3', at: 1 / 3 }, { name: '1/2', at: 1 / 2 }, { name: '2/3', at: 2 / 3 }, { name: 'Tout', at: 1 }, { name: 'Bas et haut', at: 1 / 3 }]
 export const ENDS = 5, FULL = 4
 export const DECOS = ['Sans', '1 ligne', '2 lignes'], LISTELS = ['Sans', '1 ligne', '2 lignes', 'Contour'], CONTOUR = 3
@@ -67,8 +71,8 @@ export function frameOf(p: Pieces, s: Split, rows: Row[], height: number): [numb
   return [a?.y ?? 0, a && z && z !== a ? z.y + z.h : height]
 }
 
-/** What share of the wall each piece covers, for a wall of the given width. */
-export function shares(p: Pieces, s: Split, from: number, to: number, joint: number, width: number): Record<Kind, number> {
+/** What share of the walls each piece covers. `width` is their average width, `total` their widths together. */
+export function shares(p: Pieces, s: Split, from: number, to: number, joint: number, width: number, total = width): Record<Kind, number> {
   const H = to - from, rows = rowsOf(p, s, from, to, joint), f = frameOf(p, s, rows, H), t = thin(p, joint), out = { c: 0, f: 0, d: 0, l: 0 }
   for (const r of rows) {
     const line = r.cells[0] === 'l', a = r.y, b = Math.min(H, r.y + r.h); if (b <= a) continue
@@ -80,6 +84,11 @@ export function shares(p: Pieces, s: Split, from: number, to: number, joint: num
     area -= edge; out.l += edge
     for (const k of r.cells) out[k as Kind] += area / r.cells.length
   }
+  for (const x of s.singles ?? []) {
+    const r = rows[x.row]; if (!r || r.cells[0] === 'l' || r.y >= H) continue
+    const was = r.cells[mod(x.cell, r.cells.length)] as Kind, area = Math.min(out[was], (Math.min(H, r.y + r.h) - r.y) * (p.c.w / 100 + joint) / total)
+    out[was] -= area; out[x.kind] += area
+  }
   const all = out.c + out.f + out.d + out.l
   for (const k of KINDS) out[k.id] /= all
   return out
@@ -87,6 +96,7 @@ export function shares(p: Pieces, s: Split, from: number, to: number, joint: num
 
 // ---- changes made on the mesh
 
+const mod = (a: number, n: number) => ((a % n) + n) % n
 /** Every cell of the pattern written out, `period` cells to a row. */
 const wide = (cells: string, period: number) => Array.from({ length: period }, (_, i) => cells[i % cells.length]).join('')
 const short = (cells: string) => { for (const p of PERIODS) if (cells.length % p === 0 && wide(cells.slice(0, p), cells.length) === cells) return cells.slice(0, p); return cells }
@@ -97,19 +107,38 @@ export function paint(rows: string[], row: number, cell: number | null, kind: Ki
   const r = rows[row]; if (r === undefined) return rows
   if (r[0] === 'l') return kind === 'l' || rows.length === 1 ? rows : rows.filter((_, i) => i !== row)
   if (kind === 'l') return rows[row + 1]?.[0] === 'l' || rows.length >= MAX_ROWS ? rows : [...rows.slice(0, row + 1), 'l', ...rows.slice(row + 1)]
-  const cells = cell === null ? kind : [...wide(r, period)].map((k, i) => i === ((cell % period) + period) % period ? kind : k).join('')
+  const cells = cell === null ? kind : [...wide(r, period)].map((k, i) => i === mod(cell, period) ? kind : k).join('')
   return rows.map((x, i) => i === row ? short(cells) : x)
+}
+/** Changes one tile in one place and nothing else. Putting back the piece of the pattern forgets the change. */
+export function single(s: Split, rows: string[], x: Single): Split {
+  const r = rows[x.row]; if (!r || r[0] === 'l') return s
+  const rest = (s.singles ?? []).filter(o => o.wall !== x.wall || o.row !== x.row || o.cell !== x.cell)
+  const singles = r[mod(x.cell, r.length)] === x.kind ? rest : [...rest, x]
+  return singles.length > MAX_SINGLES ? s : { ...s, singles }
+}
+/** Changes the pattern of a row, as `paint` does. Single tiles follow their row when a listel comes or goes under it, and give way to a whole new row. */
+export function pattern(s: Split, rows: string[], row: number, cell: number | null, kind: Kind, period: number): Split {
+  const next = paint(rows, row, cell, kind, period), moved = next.length - rows.length
+  const singles = (s.singles ?? []).filter(o => o.row !== row || kind === 'l' || (cell !== null && mod(o.cell, period) !== mod(cell, period))).map(o => o.row > row ? { ...o, row: o.row + moved } : o)
+  return { ...s, rows: next, singles }
 }
 export const repeat = (rows: string[], period: number) => rows.map(r => short(wide(r, period)))
 
-// ---- in the address: ready layout as three digits, then the rows, each repeated row counted once
-export const splitOut = (s: Split) => `${s.part}${s.deco}${s.listel}${s.rows ? `~${s.rows.reduce<[string, number][]>((a, r) => { const e = a.at(-1); if (e?.[0] === r) e[1]++; else a.push([r, 1]); return a }, []).map(([r, n]) => (n > 1 ? n : '') + r).join('.')}` : ''}`
-export function splitIn(digits: string | undefined, rows: string | undefined): Split | undefined {
+// ---- in the address: ready layout as three digits, then the rows, each repeated row counted once, then the single tiles
+export function splitOut(s: Split) {
+  const rows = s.rows?.reduce<[string, number][]>((a, r) => { const e = a.at(-1); if (e?.[0] === r) e[1]++; else a.push([r, 1]); return a }, []).map(([r, n]) => (n > 1 ? n : '') + r).join('.') ?? ''
+  const singles = s.singles?.map(x => `${x.wall}.${x.row}.${x.cell}${x.kind}`).join('_') ?? ''
+  return [`${s.part}${s.deco}${s.listel}`, ...(rows || singles ? [rows] : []), ...(singles ? [singles] : [])].join('~')
+}
+/** The rows of a link. Each one is read alone, so that a crafted link cannot keep the browser busy. */
+function rowsIn(text: string | undefined): string[] | null {
+  if (!text || text.length > 1000) return null
+  const list = text.split('.').flatMap(r => { const m = r.match(/^(\d{0,2})([cfd]{1,6}|l)$/); return m ? Array<string>(Math.max(1, Number(m[1]) || 1)).fill(m[2]!) : [''] }).slice(0, MAX_ROWS)
+  return list.every(r => PERIODS.includes(r.length)) && list.some(r => r !== 'l') ? list : null
+}
+export function splitIn(digits: string | undefined, rows: string | undefined, singles: string | undefined): Split | undefined {
   const m = digits?.match(/^([0-5])([0-2])([0-3])$/); if (!m) return undefined
-  let list: string[] | null = null
-  if (rows && /^(\d{0,2}([cfd]{1,6}|l)\.?)+$/.test(rows)) {
-    list = rows.split('.').filter(Boolean).flatMap(r => { const [, n, cells] = r.match(/^(\d*)(\w+)$/)!; return Array<string>(Math.max(1, Number(n) || 1)).fill(cells!) }).slice(0, MAX_ROWS)
-    if (!list.every(r => PERIODS.includes(r.length)) || list.every(r => r === 'l')) list = null
-  }
-  return { part: Number(m[1]), deco: Number(m[2]), listel: Number(m[3]), rows: list }
+  const one = (singles ?? '').split('_').slice(0, MAX_SINGLES).flatMap((x): Single[] => { const k = x.match(/^(\d{1,2})\.(\d{1,2})\.(-?\d{1,3})([cfd])$/); return k ? [{ wall: Number(k[1]), row: Number(k[2]), cell: Number(k[3]), kind: k[4] as Single['kind'] }] : [] })
+  return { part: Number(m[1]), deco: Number(m[2]), listel: Number(m[3]), rows: rowsIn(rows), ...(one.length ? { singles: one } : {}) }
 }

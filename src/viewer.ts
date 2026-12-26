@@ -34,12 +34,14 @@ export interface Rows {
   /** Heights between which a listel also runs down both sides of each wall and along the top. */
   frame: [number, number] | null
   shares: Record<'c' | 'f' | 'd' | 'l', number>
+  /** Tiles changed in one place only. */
+  singles: { wall: number; row: number; cell: number; kind: 'c' | 'f' | 'd' }[]
 }
 export type Finish = 'brillant' | 'satine' | 'mat'
 export type Motif = 'identique' | 'rosace' | 'varie'
 export type Laying = 'droite' | 'decalee' | 'diagonale'
 
-const MAX = 12, ROWS = 64
+const MAX = 12, ROWS = 64, SINGLES = 48
 /** Pictures of the pieces: floor, walls, second wall, then foncé, décor and listel of each wall. */
 const EXTRA = ['mur', 'mur2'].flatMap(z => ['f', 'd', 'l'].map(k => ({ z: z as Zone, k: k as 'f' | 'd' | 'l' }))), SLOTS = 3 + EXTRA.length
 const VERT = `#version 300 es
@@ -52,6 +54,7 @@ uniform sampler2D base, refl, mask, parts, top, ${Array.from({ length: SLOTS }, 
 uniform highp sampler2D rows;   // one line per zone; each texel: start, height, listel or not, cells in base 4
 uniform vec4 split[3];          // number of rows, height where they start, cells before they repeat
 uniform vec2 frame[3];
+uniform int singles; uniform vec4 single[${SINGLES}];   // one tile in one place: surface, row, cell, piece
 uniform mat3 view; uniform vec2 tanF, px; uniform vec3 cam;
 uniform int n; uniform vec4 sA[${MAX}], sR[${MAX}], sH[${MAX}];
 uniform vec4 mA, mR; uniform int mirrors;
@@ -93,8 +96,8 @@ vec3 pick(int z, vec2 uv, vec2 dx, vec2 dy){
 mat2 turn(float a){ float c = cos(a), s = sin(a); return mat2(c, s, -s, c); }
 
 // Colour of the covering at a point; dx, dy are the steps to the neighbouring pixels, in metres.
-// side is the distance to the nearer end of the wall.
-vec3 cover(int z, bool isWall, vec2 p, vec2 dx, vec2 dy, float side, out float gloss){
+// side is the distance to the nearer end of the wall, s the index of the surface.
+vec3 cover(int z, int s, bool isWall, vec2 p, vec2 dx, vec2 dy, float side, out float gloss){
   gloss = 0.;
   if (look[z].w < .5) return paint;
   if (isWall && z == 1 && p.y > wallTop) return paint;
@@ -111,7 +114,11 @@ vec3 cover(int z, bool isWall, vec2 p, vec2 dx, vec2 dy, float side, out float g
       if (thin){ slot = l; wh = lw; }
       cell = vec2(wh.x + j, r.y); float g = p.x / cell.x; if (!thin && lay > .5 && lay < 1.5) g += .5 * mod(float(lo), 2.);
       id = vec2(floor(g), lo); f = vec2((g - id.x) * cell.x, mod(y - r.x, r.y));
-      if (!thin){ int k = int(mod(floor(r.w / pow(4., mod(id.x, split[z].z)) + .001), 4.)); if (k > 0) slot = 3 * z + k - 1; }
+      if (!thin){
+        int k = int(mod(floor(r.w / pow(4., mod(id.x, split[z].z)) + .001), 4.));
+        for (int i = 0; i < singles; i++){ vec4 one = single[i]; if (int(one.x) == s && int(one.y) == lo && abs(one.z - id.x) < .5){ k = int(one.w); break; } }
+        if (k > 0) slot = 3 * z + k - 1;
+      }
     }
   } else {
     if (lay > 1.5){ mat2 r = turn(PI / 4.); p = r * p; dx = r * dx; dy = r * dy; }
@@ -143,7 +150,7 @@ vec3 shade(int i, vec3 from, vec3 d, vec3 dX, vec3 dY, float t, out float gloss)
   vec4 a = sA[i]; int ax = axisOf(a); vec3 p = from + d * t;
   vec2 c = place(a, p);
   vec2 cx = place(a, from + dX * (a.y - from[ax]) / dX[ax]) - c, cy = place(a, from + dY * (a.y - from[ax]) / dY[ax]) - c;
-  float at = ax == 1 ? p.x : p.y; return cover(int(a.w + .5), ax != 2, c, cx, cy, min(at - sR[i].x, sR[i].y - at), gloss);
+  float at = ax == 1 ? p.x : p.y; return cover(int(a.w + .5), i, ax != 2, c, cx, cy, min(at - sR[i].x, sR[i].y - at), gloss);
 }
 
 vec3 tone(vec3 c){                      // Khronos PBR Neutral: keeps product colours true
@@ -231,8 +238,8 @@ const LAYING = { droite: 0, decalee: 1, diagonale: 2 }, MOTIF = { identique: 0, 
 
 export class Viewer {
   yaw = 0; pitch = 0; fov = 1.25
-  /** `at` is the point of the wall that was touched: metres along it and above the floor. */
-  onTap: (place: Zone | Part, at?: [number, number]) => void = () => {}
+  /** `at` is the point of the wall that was touched: metres along it and above the floor, then the index of the surface. */
+  onTap: (place: Zone | Part, at?: [number, number, number]) => void = () => {}
   onMove: () => void = () => {}
   room: Room | null = null
   private canvas: HTMLCanvasElement
@@ -394,7 +401,10 @@ export class Viewer {
     gl.uniform3fv(this.u('front'), fit ? [...linear(fit.bas), ...linear(fit.haut)] : [.5, .5, .5, .5, .5, .5]); gl.uniform2f(this.u('topSize'), fit?.plan.w ?? 1, fit?.plan.h ?? 1)
     gl.uniform4fv(this.u('size'), ZONES.flatMap(z => { const k = get(z); return k ? [k.w / 100, k.h / 100, k.jointMm / 1000, LAYING[k.laying]] : [1, 1, 0.002, 0] }).concat(EXTRA.flatMap(e => { const p = get(e.z)?.split?.pieces[e.k]; return p ? [p.w / 100, p.h / 100, 0, 0] : [1, 0, 0, 0] })))
     gl.uniform4fv(this.u('look'), ZONES.flatMap(z => { const k = get(z); return k ? [...FINISH[k.finish], MOTIF[k.motif], 1] : [0, 0, 0, 0] }).concat(EXTRA.flatMap(e => { const p = get(e.z)?.split?.pieces[e.k]; return p ? [...FINISH[p.finish], MOTIF[p.motif], 1] : [0, 0, 0, 0] })))
-    gl.uniform4fv(this.u('split'), ZONES.flatMap(z => { const s = get(z)?.split; return s ? [s.rows.length, s.from, s.period, 0] : [0, 0, 1, 0] })); gl.uniform2fv(this.u('frame'), ZONES.flatMap(z => get(z)?.split?.frame ?? [0, 0]))
+    gl.uniform4fv(this.u('split'), ZONES.flatMap(z => { const s = get(z)?.split; return s ? [s.rows.length, s.from, s.period, 0] : [0, 0, 1, 0] })); 
+    const code = { c: 0, f: 1, d: 2 }, singles = ZONES.flatMap(z => get(z)?.split?.singles.filter(x => this.room!.surfaces[x.wall]?.group === z) ?? []).slice(0, SINGLES)
+    gl.uniform1i(this.u('singles'), singles.length); if (singles.length) gl.uniform4fv(this.u('single'), singles.flatMap(x => [x.wall, x.row, x.cell, code[x.kind]]))
+    gl.uniform2fv(this.u('frame'), ZONES.flatMap(z => get(z)?.split?.frame ?? [0, 0]))
     gl.uniform3fv(this.u('joint'), ZONES.flatMap(z => linear(get(z)?.jointColor ?? '#cccccc')))
     gl.uniform3fv(this.u('mean'), ZONES.flatMap(z => this.means[z]))
     gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -402,7 +412,7 @@ export class Viewer {
   }
 
   /** The kitchen fitting or the tiled surface under a point of the canvas. */
-  zoneAt(x: number, y: number): { place: Zone | Part; at?: [number, number] } | null {
+  zoneAt(x: number, y: number): { place: Zone | Part; at?: [number, number, number] } | null {
     const room = this.room; if (!room) return null
     const b = this.canvas.getBoundingClientRect(), [tx, ty] = this.tans(), m = this.basis()
     const v = [((x - b.left) / b.width * 2 - 1) * tx, 1, (1 - (y - b.top) / b.height * 2) * ty]
@@ -413,14 +423,14 @@ export class Viewer {
       const c = f.data.subarray((py * f.width + px) * 4, (py * f.width + px) * 4 + 3), k = c.findIndex(v => v > 127)
       if (k >= 0) return { place: (['bas', 'haut', 'plan'] as Part[])[k]! }
     }
-    let best = 1e9, found: { place: Zone; at: [number, number] } | null = null
-    for (const s of room.surfaces) {
+    let best = 1e9, found: { place: Zone; at: [number, number, number] } | null = null
+    for (const [n, s] of room.surfaces.entries()) {
       const i = AXIS[s.axis], k = d[i]!; if (k * s.face >= 0) continue
       const t = (s.pos - room.camera[i]!) / k; if (t <= 0 || t >= best) continue
       const p = d.map((q, j) => room.camera[j]! + q * t), cu = s.axis === 'x' ? p[1]! : p[0]!, cv = s.axis === 'z' ? p[1]! : p[2]!
       if (cu < s.u[0] || cu > s.u[1] || cv < s.z[0] || cv > s.z[1]) continue
       const a = s.arch; if (a && ((cv < a[2]! && Math.abs(cu - a[0]!) < a[1]!) || Math.hypot(cu - a[0]!, cv - a[2]!) < a[3]!)) continue
-      best = t; found = { place: s.group, at: [s.axis === 'x' ? s.face * cu : s.axis === 'y' ? -s.face * cu : cu, cv] }
+      best = t; found = { place: s.group, at: [s.axis === 'x' ? s.face * cu : s.axis === 'y' ? -s.face * cu : cu, cv, n] }
     }
     return found
   }
