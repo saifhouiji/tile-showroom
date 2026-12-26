@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { forgetProjects, hasProjects, keepAreas, readAreas, saveProject, signCode, type Areas, type Catalog } from './catalog.ts'
 import { Composer, ONCE, splitOf, touch, WHOLE_ROW, type Wall } from './compose.tsx'
 import { colours, defaultChoice, findTiles, fromHash, FRONTS, JOINTS, jointMm, LAYINGS, metres, modelOf, money, order, PAINTS, partsOf, quantity, readArea, roomName, SECTIONS, sectionOf, size, span, tileOf, toHash, wasteOf, WORKTOPS, type Choice, type Design } from './design.ts'
+import { Logo } from './logo.tsx'
 import { PICTURE_MAX, type ProjectSurface } from './project.ts'
 import { Qr } from './qr.tsx'
 import { FIRST, frameOf, KINDS, lost, only, periodOf, piecesOf, rowsOf, shares, type Kind } from './split.ts'
@@ -136,7 +137,7 @@ export function Customer({ catalog }: { catalog: Catalog }) {
         <nav class="rooms" aria-label="Pièces" ref={tabs}>{SECTIONS.map(s => <button key={s.id} aria-pressed={s === section} onClick={() => { if (s !== section) go(last.current.get(s.id) ?? s.models[0]!.id) }}>{s.name}</button>)}</nav>
         {section.models.length > 1 && <nav class="rooms models" aria-label="Modèles" ref={models}>{section.models.map(m => <button key={m.id} aria-pressed={m.id === design.room} onClick={() => { if (m.id !== design.room) go(m.id) }}>
           <img src={`rooms/${m.id}-mini.webp`} alt="" width="72" height="48" /><span>{m.name}</span></button>)}</nav>}
-        <div class="brand">{shop.logo ? <img src={shop.logo} alt={shop.name || 'Logo du magasin'} /> : shop.name && <b>{shop.name}</b>}
+        <div class="brand"><div class="sign">{shop.logo ? <img src={shop.logo} alt={shop.name || 'Logo du magasin'} /> : <Logo />}<p><b>Houiji Showroom</b><small>© Houiji</small></p></div>
           {!catalog.connected && <p class="tag">Carreaux d’exemple</p>}</div>
       </div>}
       <div class="tools">

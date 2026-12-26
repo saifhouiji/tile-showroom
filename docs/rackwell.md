@@ -12,7 +12,7 @@ Every call to `/api/rackwell/…` carries `Authorization: Bearer <RACKWELL_KEY>`
 | `PUT catalogue` | `{ shop, access, tiles }`, the whole catalogue. Answers `{ published, refused: [{ id, error }], missing }` |
 | `GET projects/<code>` | A customer's project, or 404 after 30 days without a change |
 
-- **shop:** `name`, `whatsapp`, `logo`. **access:** `open`, `hours` (how long a visit lasts), `signs` (the codes of the active signs), `projects` (whether customers may leave a project; **off when missing**).
+- **shop:** `name`, `whatsapp`, `logo` (empty means the SHF logo, which the page holds itself). **access:** `open`, `hours` (how long a visit lasts), `signs` (the codes of the active signs), `projects` (whether customers may leave a project; **off when missing**).
 - **tiles:** `TileData` in `src/tiles.ts`, with `id` and `image` (the hash). Unknown fields are dropped, so nothing else can leak from here. `pack` says how the tile is sold: `{ unit, pieces, price }`, with `pieces` null when it is sold by the exact m². The page then announces the same boxes and total as the counter (`order` in `src/design.ts`, `saleOf` in HouijiStore; the same cases are in both test suites). Without `pack`, from an older HouijiStore, it shows no total. A tile that is not valid is refused alone.
 - **project:** `Project` in `src/project.ts`: rooms, surfaces in m², and for each article its share of the surface and the allowance for cuts. It holds no price and no quantity. HouijiStore works them out: `pieces = ceil(m2 × share × (1 + waste) ÷ area of one tile)`.
 

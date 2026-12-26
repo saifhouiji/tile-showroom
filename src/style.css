@@ -32,7 +32,8 @@ input { font: inherit; width: 100%; min-height: 44px; border: 1px solid #b9b2a2;
 .bare { grid-template: minmax(0, 1fr) / minmax(0, 1fr) !important; } .bare .tools { bottom: calc(10px + env(safe-area-inset-bottom)); }
 .note { position: absolute; left: 50%; bottom: 64px; translate: -50% 0; width: max-content; max-width: calc(100% - 24px); background: rgb(28 37 48 / .86); color: #fff; padding: 9px 14px; border-radius: 8px; font-size: .9rem; pointer-events: none; text-align: center; }
 .note.bad { pointer-events: auto; background: #7c2318; }
-.brand { display: flex; align-items: flex-start; gap: 8px; padding: 0 12px; } .brand img { height: 40px; max-width: 150px; object-fit: contain; background: #fff; border-radius: 6px; padding: 3px; } .brand b { background: rgb(255 253 248 / .94); border-radius: 6px; padding: 3px 9px; font-size: .85rem; }
+.brand { display: flex; align-items: flex-start; gap: 8px; padding: 0 12px; } .sign { display: flex; align-items: center; gap: 8px; background: rgb(255 253 248 / .94); border-radius: 8px; padding: 5px 10px 5px 7px; line-height: 1.2; } .sign .logo, .sign img { height: 32px; max-width: 120px; object-fit: contain; } .sign b, .sign small { display: block; } .sign b { font-size: .875rem; } .sign small { font-size: .7rem; }
+.center .logo { width: 104px; }
 .logo-row { display: flex; align-items: center; gap: 12px; } .logo-row img { height: 56px; max-width: 180px; object-fit: contain; }
 /* A phone without 3D: the tiles instead of the room, below the choice of rooms. */
 .flat { position: absolute; inset: auto 12px 64px; display: grid; gap: 10px; background: rgb(255 253 248 / .94); border-radius: 10px; padding: 12px; font-size: .875rem; } .flat ul { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .flat small { display: block; font-size: .75rem; margin-top: 3px; }

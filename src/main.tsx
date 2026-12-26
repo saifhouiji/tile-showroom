@@ -3,6 +3,7 @@ import { render } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { ApiError, enter, getCatalog, type Catalog } from './catalog.ts'
 import { Customer } from './customer.tsx'
+import { Logo } from './logo.tsx'
 import './style.css'
 
 /** The code of the sign that was scanned, kept until the visit is open. */
@@ -25,11 +26,10 @@ function App() {
     addEventListener('hashchange', f); return () => removeEventListener('hashchange', f)
   }, [])
   useEffect(() => {
-    if (catalog?.shop.name) document.title = `${catalog.shop.name} · Essayez vos carreaux`
     if (catalog?.shop.logo) document.querySelector<HTMLLinkElement>('link[rel=icon]')!.href = catalog.shop.logo
   }, [catalog])
-  if (error) return <main class="center"><h1>{error.status === 403 ? 'Showroom' : 'Un instant'}</h1><p>{error.message}</p>{error.status !== 403 && <button class="primary" onClick={load}>Réessayer</button>}</main>
-  if (!catalog) return <main class="center"><p>Chargement…</p></main>
+  if (error) return <main class="center"><Logo /><h1>{error.status === 403 ? 'Houiji Showroom' : 'Un instant'}</h1><p>{error.message}</p>{error.status !== 403 && <button class="primary" onClick={load}>Réessayer</button>}<small>© Houiji</small></main>
+  if (!catalog) return <main class="center"><Logo /><p>Chargement…</p></main>
   return <Customer key={at} catalog={catalog} />
 }
 
