@@ -119,7 +119,7 @@ test('from the code on a tile to the code shown to the seller', async () => {
   const customer = await phone()
   await customer.goto(`${URL}#q=${SIGN}&carreau=${encodeURIComponent('r 1/a')}`); await settled(customer)
   assert.match(await customer.innerText('.current'), /Rouge[\s\S]*En stock/); assert.doesNotMatch(customer.url(), /q=/)
-  await customer.waitForSelector('.brand >> text=Magasin Essai')
+  await customer.waitForSelector('.brand >> text=Houiji Showroom')
   const [r, g, b] = await colour(customer, .5, .5) as [number, number, number]
   assert.ok(r > g * 1.5 && r > b * 1.5, `the wall is red: ${[r, g, b]}`)
   for (const z of ['Murs', 'Baignoire']) { await customer.click(`.zones >> text="${z}"`); await customer.click('.strip >> text="Sans"') }
