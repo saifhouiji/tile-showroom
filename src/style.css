@@ -57,10 +57,10 @@ input { font: inherit; width: 100%; min-height: 44px; border: 1px solid #b9b2a2;
 .zones { display: flex; flex: 1; min-width: 0; background: #e9e3d4; border-radius: 9px; padding: 3px; }
 .zones button { flex: 1 1 auto; min-width: 0; background: none; border: 0; min-height: 40px; padding: 0 8px; border-radius: 7px; white-space: nowrap; }
 .zones button[aria-pressed=true] { background: var(--card); color: var(--blue); box-shadow: 0 1px 2px rgb(60 45 10 / .18); }
-.current { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .current b, .current span { display: block; overflow: hidden; text-overflow: ellipsis; } .current span { color: var(--soft); font-size: .8125rem; }
+.current { flex: 1; min-width: 0; line-height: 1.25; } .current b, .current span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } .current span { color: var(--soft); font-size: .8125rem; } .bar .primary { flex: none; }
 .current .stock { color: #7a4a08; } .current .stock.yes { color: #1d6b3f; }
-.strip .every { position: sticky; left: 0; z-index: 1; width: 78px; background: var(--lime); border-radius: 0; border-color: var(--lime); }
-.every .thumb { display: grid; place-items: center; color: var(--blue); }
+.pick { display: flex; min-width: 0; min-height: 0; } .pick .strip { flex: 1; min-width: 0; }
+.every { flex: none; align-self: center; flex-direction: column; gap: 4px; width: 62px; min-height: 92px; margin-left: 12px; padding: 0; font-size: .75rem; color: var(--blue); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; min-height: 40dvh; align-content: start; } .grid .tile { width: 100%; }
 .sheet-in:has(.grid) .pills { flex-wrap: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; } .sheet-in:has(.grid) .pills button { flex: none; }
 .strip { display: flex; gap: 8px; overflow-x: auto; padding: 6px 12px; scrollbar-width: none; }
@@ -94,7 +94,25 @@ input { font: inherit; width: 100%; min-height: 44px; border: 1px solid #b9b2a2;
   .app { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 372px; }
   .mesh { max-height: 46dvh; } .choices { flex-wrap: wrap; }
   .panel { overflow-y: auto; padding: 16px 4px 12px; border-left: 1px solid var(--line); } .strip { flex-wrap: wrap; overflow: hidden auto; align-content: start; scrollbar-width: thin; } .tile { width: 108px; }
-  
- .over { padding: 16px 4px; } .rooms.models button { width: 100px; } .models img { width: 92px; height: 58px; } .models span { max-width: 92px; } .sheet { margin: auto; border-radius: 16px; }
+  .pick { flex-direction: column; } .every { flex-direction: row; align-self: stretch; width: auto; min-height: 44px; margin: 6px 12px 4px; font-size: .9rem; }
+  .over { padding: 16px 4px; } .rooms.models button { width: 100px; } .models img { width: 92px; height: 58px; } .models span { max-width: 92px; } .sheet { margin: auto; border-radius: 16px; }
+}
+/* A narrow phone: the name of the tile gets a line of its own, above the buttons. */
+@media (max-width: 379px) { .bar { flex-wrap: wrap; } .current { flex-basis: 100%; } .bar .primary { flex: 1; } .zones button { padding: 0 4px; font-size: .9rem; } }
+/* A low screen: what lies over the room shrinks to two thin rows, so that the room can be seen. */
+@media (max-height: 640px) {
+  .over { grid-template-columns: auto minmax(0, 1fr); gap: 6px 0; padding-block: 6px; } .brand { display: contents; }
+  .sign { grid-area: 1 / 1; margin-left: 8px; padding: 5px 7px; } .sign p { display: none; } .sign .logo, .sign img { height: 28px; max-width: 76px; }
+  .rooms { grid-area: 1 / 2; padding: 0 8px; } .rooms button { min-height: 40px; padding: 0 12px; font-size: .9rem; } .tag { grid-area: 3 / 1 / 4 / 3; justify-self: end; margin-right: 8px; }
+  .rooms.models { grid-area: 2 / 1 / 3 / 3; } .rooms.models button { width: auto; min-height: 36px; padding: 0 12px; border-radius: 18px; font-size: .8125rem; } .models img { display: none; } .models span { max-width: none; }
+  .panel { padding-top: 6px; } .strip .tile { width: 76px; }
+}
+/* A phone held sideways: the tiles go beside the room, which keeps the whole height. The round button at the bottom hides them. */
+@media (max-height: 500px) and (min-width: 560px) and (orientation: landscape) {
+  .app { grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(264px, 40vw, 340px); }
+  .panel { overflow-y: auto; border-left: 1px solid var(--line); padding: 8px env(safe-area-inset-right) 8px 0; } .bar { flex-wrap: wrap; } .current { flex-basis: 100%; } .bar .primary { flex: 1; } .zones button { padding: 0 4px; font-size: .875rem; }
+  .view { padding-left: env(safe-area-inset-left); } .note { bottom: 60px; font-size: .8125rem; padding: 6px 10px; }
+  .pick { flex-direction: column; flex: none; } .every { flex-direction: row; align-self: stretch; width: auto; min-height: 44px; margin: 6px 12px 2px; font-size: .875rem; }
+  .strip { flex-wrap: wrap; overflow: visible; gap: 6px; } .strip .tile { width: 75px; } .mesh { max-height: none; } .choices { flex-wrap: wrap; } .fittings { min-height: 0; } .sheet { margin: auto; border-radius: 16px; max-height: 96dvh; }
 }
 @media (prefers-reduced-motion: no-preference) { .sheet[open] { animation: up .2s ease-out; } @keyframes up { from { translate: 0 24px; opacity: 0; } } }

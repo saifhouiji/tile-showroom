@@ -40,7 +40,7 @@ Then, whichever the way:
 - [ ] The address opens and shows a room in less than 5 seconds on a phone, on mobile data.
 - [ ] Scan a sign: the shop's name and its own tiles are there, not "Carreaux d’exemple".
 - [ ] HouijiStore, **Showroom**: "À jour".
-- [ ] **Terminer**, then WhatsApp: the link opens the same room on another phone.
+- [ ] **Voir mon choix**, then WhatsApp: the link opens the same room on another phone.
 
 ## Going back
 
