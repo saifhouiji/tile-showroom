@@ -12,3 +12,5 @@
   Cache-Control: public, max-age=86400
 /carreaux/*
   Cache-Control: public, max-age=86400
+/stock/*
+  X-Robots-Tag: noindex

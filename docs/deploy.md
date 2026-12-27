@@ -42,6 +42,8 @@ Then, whichever the way:
 - [ ] HouijiStore, **Showroom**: "À jour".
 - [ ] **Voir mon choix**, then WhatsApp: the link opens the same room on another phone.
 
+- [ ] If administrators use it: `/stock/` opens on a joined phone and says « Reçu à l’instant » or a few minutes. On any other phone it shows no article.
+
 ## Going back
 
 Go back when the page stays empty, when the shop's tiles are missing, or when HouijiStore cannot send. `npx wrangler rollback`, or **Deployments** in the dashboard, puts the previous version online in seconds. The database is not touched. If it is damaged, nothing is lost: it only holds a copy, and **Envoyer maintenant** in HouijiStore fills it again. Customers' projects, when the shop takes them, are the only thing that lives here alone; D1 can go back in time (`npx wrangler d1 time-travel restore tile-showroom --timestamp=…`).

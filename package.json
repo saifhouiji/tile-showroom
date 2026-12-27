@@ -17,7 +17,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --deny-warnings",
     "test": "node --test \"tests/*.test.ts\"",
-    "test:e2e": "node --test --test-timeout=120000 \"tests/e2e/*.test.ts\"",
+    "test:e2e": "node --test --test-concurrency=1 --test-timeout=120000 \"tests/e2e/*.test.ts\"",
     "build:essai": "vite build --mode essai --outDir dist-essai"
   },
   "cloudflare": {

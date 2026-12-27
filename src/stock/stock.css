@@ -1,0 +1,11 @@
+.center p { max-width: 34ch; } .stock-bad { color: #7c2318; font-weight: 600; }
+.stock { max-width: 720px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+.stock header { display: flex; align-items: center; gap: 10px; line-height: 1.2; } .stock header .logo { height: 36px; flex: none; } .stock header div { min-width: 0; } .stock .when { margin-left: auto; text-align: right; }
+.stock-warn { background: #fbecc9; border-radius: 8px; padding: 10px 12px; font-size: .9rem; }
+.find { position: sticky; top: 0; z-index: 1; background: var(--lime); padding: 8px 0; display: grid; gap: 8px; }
+.filters { display: flex; gap: 6px; } .filters button { flex: 1 1 auto; padding: 0 8px; font-size: .875rem; gap: 5px; } .filters button[aria-pressed=true] { border-color: var(--blue); color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+.stock ul { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.stock li { display: flex; justify-content: space-between; gap: 14px; padding: 11px 12px; line-height: 1.3; } .stock li + li { border-top: 1px solid var(--line); }
+.stock li div { min-width: 0; overflow-wrap: anywhere; } .stock li small { display: block; } .stock li b { font-weight: 600; }
+.stock .qty { text-align: right; flex: none; max-width: 48%; font-variant-numeric: tabular-nums; } .stock .qty .none { color: #a3281a; } .stock .qty .low { color: #7a4a08; font-weight: 600; }
+.nothing { padding: 32px 0; text-align: center; color: var(--soft); }

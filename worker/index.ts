@@ -1,5 +1,6 @@
 // The server. Customers read the catalogue after scanning a sign, and leave a project. HouijiStore, and nobody else, fills the
 // catalogue and reads the projects, with a key. There is no administration page here. docs/rackwell.md describes the exchange.
+// The stock is apart: only the phones that an administrator joined in HouijiStore may read it.
 import { ALPHABET, checkProject, CODE } from '../src/project.ts'
 import { checkAccess, checkShop, checkTile, SIGN, type Access, type TileData } from '../src/tiles.ts'
 
@@ -26,6 +27,7 @@ function same(a: string, b: string) {
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i)
   return d === 0
 }
+const sha256 = async (v: string | ArrayBuffer) => hex(await crypto.subtle.digest('SHA-256', typeof v === 'string' ? text.encode(v) : v))
 const random = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => ALPHABET[b % ALPHABET.length]).join('')
 
 /** Reads a body, or null when it is larger than `max`. */
@@ -63,6 +65,60 @@ async function saveProject(req: Request, env: Env, key: string, code: string | n
   return json({ code: fresh, secret }, 201)
 }
 
+// ---- the stock, for administrators
+
+/** A phone that does not look for this long has to be joined again. */
+const PHONE = 90 * DAY, MAX_STOCK = 1_500_000, MAX_PHONES = 50
+const stockCookie = (value: string, url: URL) => `stock=${value}; Path=/api/stock; HttpOnly; SameSite=Strict; Max-Age=${PHONE / 1000}${url.protocol === 'https:' ? '; Secure' : ''}`
+const NOT_JOINED = 'Ce téléphone n’est pas relié. Un administrateur peut le relier dans HouijiStore, « Stock en ligne ».'
+
+// Everything is in the table `state`, so an update of the site needs no change of its tables: one row `phone/<id>` for each phone,
+// with the hashes of its invitation and of its session, and the rows `stock` (compressed) and `stock-at`.
+
+/** Replaces the list of phones. One that is no longer in it is shut out at once; without any phone, the stock is erased. */
+async function putPhones(req: Request, env: Env) {
+  const raw = await body(req, 100_000), sent = raw && parse(raw)?.phones
+  if (!Array.isArray(sent) || sent.length > MAX_PHONES || !(sent as Record<string, unknown>[]).every(p => /^[\w-]{8,40}$/.test(String(p?.id)) && /^[0-9a-f]{64}$/.test(String(p.invite)) && Number.isInteger(p.minutes) && Number(p.minutes) > 0 && Number(p.minutes) <= 60)) return fail(400, 'Demande illisible.')
+  const list = JSON.stringify(sent), now = Date.now()
+  const done = await env.DB.batch<{ id: string; joined: number | null; seen: number | null; open: number }>([
+    env.DB.prepare("DELETE FROM state WHERE key LIKE 'phone/%' AND key NOT IN (SELECT 'phone/' || (value ->> 'id') FROM json_each(?))").bind(list),
+    env.DB.prepare("INSERT INTO state (key, value) SELECT 'phone/' || (value ->> 'id'), json_object('invite', value ->> 'invite', 'until', ? + (value ->> 'minutes') * 60000) FROM json_each(?) WHERE true ON CONFLICT (key) DO NOTHING").bind(now, list),
+    env.DB.prepare("DELETE FROM state WHERE key IN ('stock', 'stock-at') AND NOT EXISTS (SELECT 1 FROM state WHERE key LIKE 'phone/%')"),
+    env.DB.prepare("SELECT substr(key, 7) AS id, value ->> 'joined' AS joined, value ->> 'seen' AS seen, value ->> 'session' IS NULL AND CAST(value ->> 'until' AS INTEGER) > ? AS open FROM state WHERE key LIKE 'phone/%'").bind(now)])
+  return json({ phones: done.at(-1)!.results.map(p => ({ ...p, open: !!p.open })) })
+}
+
+/** The stock, compressed by HouijiStore. It is kept and given back as it came. */
+async function putStock(req: Request, env: Env) {
+  const raw = await body(req, MAX_STOCK); if (!raw) return fail(413, 'Le stock est trop lourd.')
+  const b = new Uint8Array(raw); if (b[0] !== 0x1f || b[1] !== 0x8b) return fail(400, 'Demande illisible.')
+  const set = (key: string, v: unknown) => env.DB.prepare("INSERT INTO state (key, value) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM state WHERE key LIKE 'phone/%') ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(key, v)
+  const [r] = await env.DB.batch([set('stock', b), set('stock-at', JSON.stringify({ at: Date.now(), hash: await sha256(raw) }))])
+  return r!.meta.changes ? json({ ok: true }) : fail(409, 'Aucun téléphone n’est relié.')
+}
+
+async function stock(req: Request, env: Env, url: URL, path: string): Promise<Response> {
+  const now = Date.now()
+  if (req.method === 'POST' && path === '/join') {
+    if (req.headers.get('origin') !== url.origin) return fail(403, 'Demande refusée.')
+    const raw = await body(req, 1000), [id = '', secret = ''] = String((raw && parse(raw))?.code ?? '').split('.'), session = random(48)
+    // One statement, so that two phones cannot use the same invitation.
+    const r = await env.DB.prepare("UPDATE state SET value = json_set(value, '$.session', ?, '$.joined', ?, '$.seen', ?) WHERE key = ? AND value ->> 'invite' = ? AND CAST(value ->> 'until' AS INTEGER) > ? AND value ->> 'session' IS NULL")
+      .bind(await sha256(session), now, now, `phone/${id}`, await sha256(secret), now).run()
+    return r.meta.changes ? json({ ok: true }, 200, { 'set-cookie': stockCookie(`${id}.${session}`, url) }) : fail(401, 'Ce lien a déjà servi ou n’est plus valable. Faites-en un autre dans HouijiStore, « Stock en ligne ».')
+  }
+  if (req.method !== 'GET' || path) return fail(404, 'Adresse inconnue.')
+  const c = req.headers.get('cookie')?.match(/(?:^|;\s*)stock=([\w-]{8,40})\.(\w{48})(?:;|$)/); if (!c) return fail(401, NOT_JOINED)
+  const phone = await env.DB.prepare("SELECT value ->> 'seen' AS seen FROM state WHERE key = ? AND value ->> 'session' = ? AND CAST(value ->> 'seen' AS INTEGER) > ?").bind(`phone/${c[1]}`, await sha256(c[2]!), now - PHONE).first<{ seen: number }>()
+  if (!phone) return fail(401, NOT_JOINED)
+  if (now - phone.seen > HOUR) await env.DB.prepare("UPDATE state SET value = json_set(value, '$.seen', ?) WHERE key = ?").bind(now, `phone/${c[1]}`).run()
+  const about = await env.DB.prepare("SELECT value FROM state WHERE key = 'stock-at'").first<string>('value'); if (!about) return fail(503, 'Le magasin n’a pas encore envoyé son stock. Réessayez dans une minute.')
+  const { at, hash } = JSON.parse(about) as { at: number; hash: string }, headers = { 'x-stock-at': String(at), 'x-stock-hash': hash, 'cache-control': 'no-store, no-transform', 'x-content-type-options': 'nosniff', 'set-cookie': stockCookie(`${c[1]}.${c[2]}`, url) }
+  if (url.searchParams.get('have') === hash) return new Response(null, { status: 204, headers })
+  const r = await env.DB.prepare("SELECT value FROM state WHERE key = 'stock'").first<{ value: ArrayBuffer | number[] }>()
+  return new Response(new Uint8Array(r!.value), { encodeBody: 'manual', headers: { ...headers, 'content-type': 'application/json; charset=utf-8', 'content-encoding': 'gzip' } })
+}
+
 // ---- HouijiStore
 
 /** Replaces the whole catalogue. The same content sent twice writes nothing, so HouijiStore can send it whenever in doubt. */
@@ -94,6 +150,8 @@ async function rackwell(req: Request, env: Env, path: string): Promise<Response>
   const m = req.method
   if (m === 'GET' && path === 'state') return json({ showroom: 1 })
   if (m === 'PUT' && path === 'catalogue') return putCatalogue(req, env)
+  if (m === 'PUT' && path === 'stock/phones') return putPhones(req, env)
+  if (m === 'PUT' && path === 'stock') return putStock(req, env)
   if (m === 'POST' && path === 'images/missing') {
     const raw = await body(req, MAX_CATALOGUE), hashes = raw && parse(raw)?.hashes
     if (!Array.isArray(hashes)) return fail(400, 'Demande illisible.')
@@ -126,6 +184,8 @@ async function api(req: Request, env: Env, url: URL): Promise<Response> {
     // Signing both makes the comparison take the same time whatever was sent.
     return same(await sign(key, `key ${given}`), await sign(key, `key ${key}`)) ? rackwell(req, env, path.slice(9)) : fail(401, 'Clé refusée.')
   }
+  // Not tied to the showroom being open, nor to a sign.
+  if (path === 'stock' || path.startsWith('stock/')) return ready ? stock(req, env, url, path.slice(5)) : fail(503, 'Le stock est indisponible pour le moment.')
   const image = path.match(/^image\/([0-9a-f]{64})$/)
   if (m === 'GET' && image) {
     const r = await env.DB.prepare('SELECT bytes FROM images WHERE hash = ?').bind(image[1]).first<{ bytes: ArrayBuffer | number[] }>()
