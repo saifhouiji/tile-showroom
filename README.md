@@ -2,7 +2,7 @@
 
 A web page for the tile showroom. The customer scans a QR code on a sign, picks a room, and sees the shop's faience and floor tiles laid in it, in 360°, without an account. When the choice is made, the page shows a code that the seller scans. The interface is in French.
 
-There is no administration here. The owner manages everything in [HouijiStore](https://github.com/saifhouiji/saifdinne/blob/main/docs/README.md), the shop's stock and sales app: tiles, photos, prices, signs and customer projects. HouijiStore runs on the shop's PC and holds debts, costs and customers, so the public must not reach it. This site holds only what customers may see, and keeps working while that PC is off. [How the two exchange data](docs/rackwell.md).
+There is no administration here. The owner manages everything in [HouijiStore](https://github.com/saifhouiji/saifdinne/blob/main/docs/README.md), the shop's stock and sales app: tiles, photos, prices, signs and customer projects. HouijiStore runs on the shop's PC and holds debts, costs and customers, so the public must not reach it. This site holds what customers may see and, on a private page, a copy of the stock for the shop's administrators. It keeps working while that PC is off. [How the two exchange data](docs/rackwell.md).
 
 ## Put it online
 
@@ -32,7 +32,8 @@ Open http://localhost:8787, which is also the address to give to HouijiStore on 
 - **Models in several pieces.** A faience model can have a clair, a foncé, a décor and a listel (a thin border). Each is a tile of its own; `of` and `role` tie it to its clair. `src/split.ts` turns a layout (how much foncé, lines of décor and listel, or a contour) into rows for a wall of any height, counts each piece, and writes the customer's own changes in the link. `src/compose.tsx` is the page for it, with the mesh. A touch changes one tile in one place; the customer may ask for the whole row, or for a tile that repeats every 2, 3, 4 or 6. A wall holds 24 single tiles at most, because the shader compares each pixel with them.
 - **Phones without 3D.** The page shows the chosen tiles side by side instead of the room. Choosing, counting and sharing still work.
 - **Links.** The whole design is in the address after `#`. It reaches the server only when the customer touches **Montrer au vendeur**, a button that the shop has to turn on.
-- **Server.** `worker/index.ts`: visits opened by a sign, the catalogue, the customers' projects, and the calls of HouijiStore.
+- **Server.** `worker/index.ts`: visits opened by a sign, the catalogue, the customers' projects, the stock, and the calls of HouijiStore.
+- **Stock.** `/stock/` (`src/stock/`) can only be read, and only by phones that an administrator joined in HouijiStore, **Réglages**, **Stock en ligne**. [How it is protected](docs/rackwell.md#the-stock-for-administrators).
 
 Rooms are rendered again only when their design changes: `pip install bpy pillow`, then `python rooms/render.py public/rooms <room>` (`--draft` gives a quick look at the light). `modern.py` holds the rooms, `furniture.py` and `kit.py` what they are made of. The list of models, their names and their starting tiles are in `src/design.ts`. After a change, `npm run build:essai` and `node scripts/miniatures.ts` redraw the small pictures on the buttons.
 

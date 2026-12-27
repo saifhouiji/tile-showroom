@@ -10,13 +10,26 @@ Every call to `/api/rackwell/…` carries `Authorization: Bearer <RACKWELL_KEY>`
 | `POST images/missing` | `{ hashes }` gives back `{ missing }`, the pictures to send |
 | `PUT images/<sha256>` | One JPEG, up to 1.5 MB, named by its content |
 | `PUT catalogue` | `{ shop, access, tiles }`, the whole catalogue. Answers `{ published, refused: [{ id, error }], missing }` |
+| `PUT stock/phones` | `{ phones: [{ id, invite, minutes }] }`, all the administrators' phones. Answers `{ phones: [{ id, joined, seen, open }] }`. See [The stock](#the-stock-for-administrators) |
+| `PUT stock` | The stock, as gzip, up to 1.5 MB. 409 when no phone is in the list |
 | `GET projects/<code>` | A customer's project, or 404 after 30 days without a change |
 
 - **shop:** `name`, `whatsapp`, `logo` (empty means the SHF logo, which the page holds itself). **access:** `open`, `hours` (how long a visit lasts), `signs` (the codes of the active signs), `projects` (whether customers may leave a project; **off when missing**).
-- **tiles:** `TileData` in `src/tiles.ts`, with `id` and `image` (the hash). Unknown fields are dropped, so nothing else can leak from here. `pack` says how the tile is sold: `{ unit, pieces, price }`, with `pieces` null when it is sold by the exact m². The page then announces the same boxes and total as the counter (`order` in `src/design.ts`, `saleOf` in HouijiStore; the same cases are in both test suites). Without `pack`, from an older HouijiStore, it shows no total. A tile that is not valid is refused alone.
+- **tiles:** `TileData` in `src/tiles.ts`, with `id` and `image` (the hash). Unknown fields are dropped, so customers cannot be shown anything else. `pack` says how the tile is sold: `{ unit, pieces, price }`, with `pieces` null when it is sold by the exact m². The page then announces the same boxes and total as the counter (`order` in `src/design.ts`, `saleOf` in HouijiStore; the same cases are in both test suites). Without `pack`, from an older HouijiStore, it shows no total. A tile that is not valid is refused alone.
 - **project:** `Project` in `src/project.ts`: rooms, surfaces in m², and for each article its share of the surface and the allowance for cuts. It holds no price and no quantity. HouijiStore works them out: `pieces = ceil(m2 × share × (1 + waste) ÷ area of one tile)`.
 
 Sending the same catalogue again writes nothing, so HouijiStore does it whenever in doubt.
+
+## The stock, for administrators
+
+`/stock/` is a private page where the shop's administrators read the stock, also while the PC is off. It has nothing to do with signs or with the showroom being open.
+
+- **Joining a phone.** HouijiStore makes a secret, sends its SHA-256 as `invite`, and shows `…/stock/#lien=<id>.<secret>` as a QR code. The part after `#` never reaches a server log. `POST /api/stock/join` accepts it once, within `minutes` of its arrival here by this site's clock, and gives the phone a session cookie (`HttpOnly`, `SameSite=Strict`). Only hashes are stored. A session ends after 90 days without a visit.
+- **Removing one.** Each `PUT stock/phones` replaces the list. A phone that is not in it is shut out at once, and the others keep their sessions. An empty list also erases the stock.
+- **The stock** is JSON: `{ shop, places, items: [{ ref, name, search, category, unit, qty, min, at }] }`, in thousandths of a unit, `at` in the order of `places`. The site keeps the compressed bytes as they came and never reads them. HouijiStore sends no price, cost, supplier or customer.
+- **Age.** The answer carries `x-stock-at`, when it arrived. HouijiStore sends at least every 10 minutes, so after 30 minutes the page warns that the shop is silent.
+
+Everything is in the table `state`, so this needs no migration.
 
 ## Which one first
 
